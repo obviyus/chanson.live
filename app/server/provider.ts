@@ -22,12 +22,12 @@ type Message =
 
 let provider: Provider | null = null;
 
-export const providerStatus = () => ({ type: "provider_status", ready: provider !== null });
+export const providerReady = () => provider !== null;
 
 function setProvider(next: Provider | null): void {
   provider?.terminate();
   provider = next;
-  broadcast(providerStatus());
+  broadcast({ ready: providerReady() });
 }
 
 setInterval(() => {
@@ -80,12 +80,12 @@ export function onProviderMessage(ws: Provider, data: string | Uint8Array): void
   const error = message.type === "error" ? message.message : bytes === message.size ? null : "Download was incomplete";
   endIncoming(error === null);
   if (error === null) {
-    const playing = nowPlaying();
-    pruneCache(new Set([id, ...queue.map((song) => song.source_id), ...(playing ? [playing.source_id] : [])]));
+    const { track } = nowPlaying();
+    pruneCache(new Set([id, ...queue.map((song) => song.source_id), ...(track ? [track.source_id] : [])]));
   } else {
     console.error(`[provider] ${id}: ${error}`);
     dropSong(id);
-    broadcast({ type: "queue_error", source_id: id, message: error });
+    broadcast({ failed: { id, reason: error.replace(/^ERROR: (\[\w+\] )?([\w-]{11}: )?/, "") } });
   }
   requestNext();
 }

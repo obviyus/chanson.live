@@ -11,5 +11,6 @@
     "noUnusedLocals": true,
     "skipLibCheck": true
   },
-  "include": ["app"]
+  "include": ["app"],
+  "exclude": ["app/web"]
 }

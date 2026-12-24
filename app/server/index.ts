@@ -1,19 +1,16 @@
 import { normalizeYouTubeUrl } from "../youtube";
-import { ADMIN_PAGE_HTML } from "./admin-page";
-import { APP_PAGE_HTML } from "./app-page";
-import { ADMIN_TOKEN, PORT, PROVIDER_TOKEN, STUN_URLS } from "./config";
+import type { State } from "../state";
+import { ADMIN_TOKEN, PORT, PROVIDER_TOKEN } from "./config";
 import { addToBlacklist, ensureTrack, getBlacklist, getTrack, isBlacklisted, removeFromBlacklist } from "./db";
-import { closeListener, onListenerMessage, openListener, type ListenerData } from "./listeners";
+import { closeListener, listenerCount, onListenerMessage, openListener, type ListenerData } from "./listeners";
 import { startStream } from "./mediasoup";
-import { closeProvider, onProviderMessage, openProvider, providerStatus, requestNext, type ProviderData } from "./provider";
+import { adminPage, asset, radioPage } from "./pages";
+import { closeProvider, onProviderMessage, openProvider, providerReady, requestNext, type ProviderData } from "./provider";
 import { cached, listCached } from "./songs";
 import { dropSong, enqueue, nextPacket, nowPlaying, queue, skip } from "./station";
 
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
-const html = (page: string) => new Response(page, { headers: { "Content-Type": "text/html" } });
-const favicon = () => new Response(Bun.file(new URL("./assets/favicon.svg", import.meta.url)), {
-  headers: { "Cache-Control": "public, max-age=31536000, immutable" },
-});
+const state = (): State => ({ ...nowPlaying(), queue, listeners: listenerCount(), ready: providerReady() });
 const readJson = (req: Request) => req.json().catch(() => ({})) as Promise<Record<string, string | undefined>>;
 
 function hasToken(req: Request, token: string): boolean {
@@ -29,7 +26,7 @@ async function requestSong(req: Request): Promise<Response> {
   const video = normalizeYouTubeUrl(url ?? "");
   if (!video) return fail("Invalid YouTube URL");
   if (isBlacklisted(video.id)) return fail("This track is blacklisted");
-  if (!cached.has(video.id) && !providerStatus().ready) return fail("Audio provider offline");
+  if (!cached.has(video.id) && !providerReady()) return fail("Audio provider offline");
   const track = ensureTrack(video.id, video.url);
   enqueue(track, requested_by ?? null);
   requestNext();
@@ -72,21 +69,29 @@ function isProvider(ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSoc
   return ws.data.role === "provider";
 }
 
+/** The page reconnects by itself, so a fresh start is the way out of any error. */
+const dropListener = (ws: Bun.ServerWebSocket<SocketData>) => (error: unknown) => {
+  console.error("[listener]", error);
+  ws.close();
+};
+
 const server = Bun.serve<SocketData>({
   port: PORT,
   routes: {
-    "/": () => html(APP_PAGE_HTML),
-    "/admin": () => html(ADMIN_PAGE_HTML),
-    "/favicon.svg": favicon,
-    "/favicon.ico": favicon,
+    "/": () => radioPage(state()),
+    "/admin": () => adminPage(),
+    "/tape.woff2": asset("tape.woff2"),
+    "/metal.woff2": asset("metal.woff2"),
+    "/icon.svg": asset("icon.svg"),
+    "/favicon.ico": asset("icon.svg"),
+    "/share.png": asset("share.png"),
     "/health": () => new Response("ok"),
-    "/ws": (req: Request, server: Bun.Server<SocketData>) => upgrade(req, server, { role: "listener" }),
+    "/ws": (req: Request, server: Bun.Server<SocketData>) => upgrade(req, server, { role: "listener", playing: false }),
     "/provider": (req: Request, server: Bun.Server<SocketData>) => hasToken(req, PROVIDER_TOKEN)
       ? upgrade(req, server, { role: "provider", seen: Date.now() })
       : new Response("Unauthorized", { status: 401 }),
-    "/api/config": () => Response.json({ ice_servers: [{ urls: STUN_URLS }], provider: providerStatus() }),
-    "/api/queue": { GET: () => Response.json({ queue }), POST: requestSong },
-    "/api/now-playing": () => Response.json({ now_playing: nowPlaying() }),
+    "/api/state": () => Response.json(state()),
+    "/api/queue": { POST: requestSong },
     "/api/skip": {
       POST: () => {
         skip();
@@ -106,13 +111,11 @@ const server = Bun.serve<SocketData>({
   websocket: {
     open(ws) {
       if (isProvider(ws)) return openProvider(ws);
-      openListener(ws as Bun.ServerWebSocket<ListenerData>, [
-        { type: "queue_update", queue }, { type: "now_playing", track: nowPlaying() }, providerStatus(),
-      ]);
+      openListener(ws as Bun.ServerWebSocket<ListenerData>, state()).catch(dropListener(ws));
     },
     message(ws, message) {
       if (isProvider(ws)) return onProviderMessage(ws, message);
-      void onListenerMessage(ws as Bun.ServerWebSocket<ListenerData>, String(message));
+      onListenerMessage(ws as Bun.ServerWebSocket<ListenerData>, String(message)).catch(dropListener(ws));
     },
     close(ws) {
       if (isProvider(ws)) closeProvider(ws);
