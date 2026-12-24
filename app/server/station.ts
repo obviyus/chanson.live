@@ -1,7 +1,5 @@
-import {
-  addToHistory, addToQueue, getQueue, getTrack, isBlacklisted, removeFromQueue, removeSongFromQueue,
-  type QueuedTrack, type Track,
-} from "./db";
+import type { QueuedTrack, Track } from "../state";
+import { addToHistory, addToQueue, getQueue, getTrack, isBlacklisted, removeFromQueue, removeSongFromQueue } from "./db";
 import { broadcast } from "./listeners";
 import { cached, deleteSong, incoming, playablePath } from "./songs";
 import { OpusFile } from "./webm";
@@ -14,6 +12,7 @@ interface Playing {
   isRequest: boolean;
   audio: OpusFile;
   stalled: number;
+  startedAt: number;
 }
 
 export let queue: QueuedTrack[] = getQueue();
@@ -21,12 +20,15 @@ let playing: Playing | null = null;
 let announced: Playing | null = null;
 let rotation: string[] = [];
 
-export const nowPlaying = (): Track | null => playing && playing.track;
+export const nowPlaying = (): { track: Track | null; elapsed: number } => ({
+  track: playing && playing.track,
+  elapsed: playing ? Math.round((performance.now() - playing.startedAt) / 100) / 10 : 0,
+});
 
 /** Re-reads the queue after any change and tells listeners. */
 function refreshQueue(): void {
   queue = getQueue();
-  broadcast({ type: "queue_update", queue });
+  broadcast({ queue });
 }
 
 export function enqueue(track: Track, requestedBy: string | null): void {
@@ -42,7 +44,7 @@ export function dropSong(sourceId: string): void {
 export function trackChanged(sourceId: string): void {
   if (playing?.track.source_id === sourceId) {
     playing.track = getTrack(sourceId)!;
-    broadcast({ type: "now_playing", track: playing.track });
+    broadcast(nowPlaying());
   }
   refreshQueue();
 }
@@ -59,7 +61,7 @@ export function nextPacket(): Uint8Array {
 
   if (announced !== playing) {
     announced = playing;
-    broadcast({ type: "now_playing", track: nowPlaying() });
+    broadcast(nowPlaying());
   }
   return packet ?? SILENCE;
 }
@@ -78,7 +80,7 @@ function startRequest(): boolean {
 function start(track: Track, requestedBy?: string | null): boolean {
   const isRequest = requestedBy !== undefined;
   try {
-    playing = { track, isRequest, audio: new OpusFile(playablePath(track.source_id)!), stalled: 0 };
+    playing = { track, isRequest, audio: new OpusFile(playablePath(track.source_id)!), stalled: 0, startedAt: performance.now() };
   } catch (error) {
     console.error(`[station] cannot open ${track.source_id}:`, error);
     deleteSong(track.source_id);

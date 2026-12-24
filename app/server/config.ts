@@ -1,5 +1,4 @@
 const env = Bun.env;
-const list = (value: string | undefined) => (value ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
 export const PORT = Number(env.PORT ?? 3000);
 export const DATA_DIR = env.DATA_DIR ?? "./data";
@@ -17,5 +16,3 @@ export const ANNOUNCED_IP = production
   : undefined;
 export const RTC_MIN_PORT = Number(env.RTC_MIN_PORT ?? 10000);
 export const RTC_MAX_PORT = Number(env.RTC_MAX_PORT ?? 20000);
-const stun = list(env.STUN_URLS);
-export const STUN_URLS = stun.length ? stun : ["stun:stun.l.google.com:19302"];

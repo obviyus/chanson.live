@@ -62,7 +62,7 @@ class Download {
       const { size } = Bun.file(this.path);
       console.log(`[provider] ${this.id} ${client}: exit ${code}, ${size} bytes`);
       if (code === 0) {
-        this.error = size > 0 ? null : "Live videos are not supported";
+        this.error = size > 0 ? null : "Live streams won't fit on a tape. Try a regular video.";
         return;
       }
       this.error = stderr.trim().split("\n").pop() || `yt-dlp failed (${code})`;

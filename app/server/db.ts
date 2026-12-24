@@ -1,20 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { Database } from "bun:sqlite";
+import type { QueuedTrack, Track } from "../state";
 import { DATA_DIR } from "./config";
-
-export interface Track {
-  id: number;
-  source_id: string;
-  source_url: string;
-  title: string;
-  uploader: string | null;
-  duration_sec: number | null;
-}
-
-export interface QueuedTrack extends Track {
-  queue_id: number;
-  requested_by: string | null;
-}
 
 mkdirSync(DATA_DIR, { recursive: true });
 const db = new Database(`${DATA_DIR}/chanson.sqlite`, { create: true });

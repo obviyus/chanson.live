@@ -1,0 +1,225 @@
+@font-face { font-family: Tape; src: url("/tape.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: Metal; src: url("/metal.woff2") format("woff2"); font-display: swap; }
+
+/* Lengths and numbers, so that they can change smoothly. */
+@property --u { syntax: "<length>"; inherits: true; initial-value: .5px; }
+@property --room { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --below { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+/* The player is a stack of pictures rendered from one 3D model, all in the same 1498 by 1786 frame.
+   --u is one pixel of that frame, so every position below can be read off the renders. */
+:root {
+  --u: min(.6px, (100vw - 24px) / 1152);
+  --ink: #17233f;
+  --hot: #f0591d;
+  --paper: #f7f3e8;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  font: 16px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: var(--ink);
+  background: #f3b23a;
+  -webkit-text-size-adjust: 100%;
+}
+/* So many listeners that plugs stick out on every side: the player gets smaller and moves over. */
+:root.crowded { --room: 1; --u: min(.5px, (100vw - 84px) / 1152); }
+:root.packed { --below: 1; }
+:root.making-room { transition: .8s cubic-bezier(.5, 0, .2, 1); transition-property: --u, --room, --below; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+body { overflow-x: clip; min-height: 100svh; display: flex; flex-direction: column; background: var(--grain) 0 0 / 128px, radial-gradient(90% 700px at 35% 200px, #f9c65c, transparent), #f3b23a; }
+main { flex: 1; position: relative; padding-bottom: 64px; display: flex; flex-direction: column; align-items: center; overflow: clip; }
+picture { display: contents; }
+source { display: none; }
+#wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+#phones { position: absolute; left: 0; top: 0; height: auto; z-index: 4; pointer-events: none; will-change: transform; }
+/* The number of listeners sits inside the band. */
+#note { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; font-weight: 700; font-size: max(13px, 38 * var(--u)); line-height: 1.15; letter-spacing: -.01em; text-align: center; }
+#listeners { display: block; text-wrap: balance; }
+.reachable { cursor: grab; }
+.holding, .holding * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+
+/* ---------- the machine ---------- */
+/* On a slow connection the player itself comes first, the details after it. */
+.player { --down: linear-gradient(#0000 0 0); --reel: linear-gradient(#4a372e 0 0); --hub: linear-gradient(#e9e5da 0 0); --glass: linear-gradient(#0000 0 0); }
+.details { --grain: url("/grain.webp"); }
+.player.details { --down: url("/down.webp"); --reel: url("/reel.webp"); --hub: url("/hub.webp"); --glass: url("/glass.webp"); }
+.player {
+  position: relative; flex: none;
+  width: calc(1498 * var(--u)); height: calc(1786 * var(--u));
+  /* The frame is wider than the player, to make room for its shadow. */
+  margin: calc(70px + (236 + 250 * var(--room)) * var(--u)) calc(-230 * var(--u)) calc(-160 * var(--u)) calc(-117 * var(--u));
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.player > *, .tape > *, #hotline > * { position: absolute; }
+h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.body { inset: 0; pointer-events: none; background: url("/body.webp") 0 0 / 100% 100%, url("data:image/webp;base64,UklGRhACAABXRUJQVlA4WAoAAAAQAAAAJwAALwAAQUxQSH0AAAARL6CQjSQ4thDr8J7bRUTglCccR7bbNh+sgGAFqQHFe3QFkvsvhgFw9jGi/xOAp/dkgicTSsOYn9N8ndN8may7C+dskdwIwCpyOqTCzxKfyb6fTYH+AOnF8ELxaRwDq0p/CCdmgEdhZALs0BZdhhCbHTMAsJQyKyAUbQtBHwBWUDggbAEAANAIAJ0BKigAMAA/AWisUCsmJCK1WA1RYCAJYgDCoYCcKGCSkgG/xif3M8CbCgdskh1GxjQWeoyCNvR613DEp88G/OhmIiqdCnkeFdYGqkAA/t/GwhrVkxlbPhXw6tDhGovIZZ+YqvYWN/4tkCzNJ3q4kw14pbRp3DnqSnoguuS61wJgr4AEt7KUrGT4ICcG0FQW9/rkyk4Gel6V1H0Derkr04i30C6CA4O3yP3tfA66zTvSTC+KknQNQLAht4lNMT6mifuhq6JaE/5QNkBFGROqXjQVAOM1fNjx6/OFOYxBThxMoT8yHXxBcV2rRwH1jOH34aEtg31Ug3olNJRPByOFP/O7D/SNuOd9aW3TTsWZFDigj2aVW0CC0Aao6Zq0tItOVFeOtoBQY9CN8Nv6R20K/YbIt6Q0rill/vG1VCYkoETqcLXOHhXYULmPR7i5uvZouA2yVZoxxzWkbsaeLf+VEf5Qq74MvHHGYAA=") 0 0 / 100% 100%; }
+
+.ready .body { background: url("/body.webp") 0 0 / 100% 100%; }
+
+/* What is pressed or lit comes from a second render of the same frame. */
+.meter, .key::before, #hotline button::before {
+  content: ""; background: var(--down) calc((172 - var(--x)) * var(--u)) calc((206 - var(--y)) * var(--u)) / calc(1050 * var(--u)) no-repeat;
+}
+.meter { --level: 0; --x: 784; --y: 206; left: calc(784 * var(--u)); top: calc(206 * var(--u)); width: calc(210 * var(--u)); height: calc(46 * var(--u)); clip-path: inset(0 calc((203 - 27.84 * var(--level)) * var(--u)) 0 0); }
+.connecting .meter { animation: blink .7s steps(2, jump-none) infinite; --level: 7; }
+@keyframes blink { from { opacity: .25; } }
+
+.counter {
+  left: calc(1040 * var(--u)); top: calc(187 * var(--u)); width: calc(178 * var(--u)); height: calc(72 * var(--u));
+  display: flex; justify-content: center; align-items: center; gap: calc(3 * var(--u));
+  font: 700 calc(52 * var(--u))/1 "Helvetica Neue", Arial, sans-serif; color: #f3f1ea;
+}
+.counter span { width: calc(35 * var(--u)); height: calc(66 * var(--u)); overflow: hidden; text-align: center; border-radius: 1px; background: linear-gradient(#08090c, #3a4049 42%, #3a4049 55%, #08090c); }
+.counter b { display: block; white-space: pre; line-height: calc(66 * var(--u)); transition: transform .28s var(--ease); }
+.counter i { font-style: normal; margin-top: calc(-6 * var(--u)); }
+/* The glass over the numbers throws a shadow at the top and catches light. */
+.counter::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000a, transparent 30%, transparent 60%, #ffffff14); }
+
+.no-tape { left: calc(330 * var(--u)); top: calc(500 * var(--u)); width: calc(720 * var(--u)); text-align: center; color: #cfd3da; text-wrap: balance; }
+.player:not(:has(.tape.empty)) .no-tape { display: none; }
+
+/* ---------- the cassette ---------- */
+.tape {
+  --shell: url("/tape-coal.webp"); --one: #d8412f; --two: #f08a24;
+  left: calc(204 * var(--u)); top: calc(394 * var(--u)); width: calc(976 * var(--u)); height: calc(618 * var(--u));
+  background: var(--shell) 0 0 / 100% 100%;
+}
+.tape.cream { --shell: url("/tape-cream.webp"); }
+.tape.brown { --shell: url("/tape-brown.webp"); }
+.tape.slate { --shell: url("/tape-slate.webp"); }
+.tape.empty { visibility: hidden; background: none; }
+.tape.eject { animation: eject .42s cubic-bezier(.5, 0, .9, .5) forwards; }
+.tape.insert { animation: insert .5s cubic-bezier(.2, .7, .3, 1); }
+.eject, .insert { z-index: 3; }
+@keyframes eject { 30% { transform: translateY(-7%) scale(1.05); } to { transform: translateY(-190%) scale(1.16) rotate(-5deg); } }
+@keyframes insert { from { transform: translateY(-190%) scale(1.16) rotate(4deg); } 70% { transform: translateY(-3%) scale(1.03); } }
+
+/* Lid open: the tape lifts a little, and a tap turns it over. */
+.tape.peek { cursor: pointer; transform: perspective(calc(3000 * var(--u))) translateY(-3%) scale(1.035); transition: transform .3s cubic-bezier(.2, 1.5, .5, 1); }
+.tape.peek > * { pointer-events: none; }
+.tape.over { animation: over .5s cubic-bezier(.4, 0, .3, 1); }
+@keyframes over { 49.9% { transform: perspective(calc(3000 * var(--u))) translateY(-12%) scale(1.09) rotateY(90deg); } 50% { transform: perspective(calc(3000 * var(--u))) translateY(-12%) scale(1.09) rotateY(-90deg); } }
+
+/* Printed and written on the paper, so its fibres show through the ink. */
+.stripes { left: 4.7%; right: 4.7%; top: 49%; height: 19.4%; mix-blend-mode: multiply; background: var(--grain) 0 0 / 96px, linear-gradient(var(--one) 38%, transparent 38% 46%, var(--two) 46% 84%, transparent 84%); }
+.words { left: 14%; right: 6.5%; top: 6.5%; height: 36%; display: flex; flex-direction: column; justify-content: center; user-select: text; -webkit-user-select: text; }
+.words h2, .words p { font-family: Tape, "Comic Sans MS", cursive; font-weight: 400; color: #1d2f66; }
+.details .words > *, .details .side { color: #0000; background: var(--grain) 0 0 / 110px, var(--pen, #1d2f66); -webkit-background-clip: text; background-clip: text; }
+.details .side { --pen: var(--ink); }
+/* The handwriting reaches far outside its line: room for a J on the left and for the tail of a g below. */
+.words > * { margin: -.12em 0 -.16em -.14em; padding-left: .14em; }
+.words h2 { font-size: calc(74 * var(--u)); line-height: 1.34; margin-block: -.17em -.2em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; text-wrap: balance; }
+.words h2.short { font-size: calc(118 * var(--u)); line-height: 1.6; margin-block: -.36em -.24em; }
+.words p { font-size: calc(54 * var(--u)); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .82; }
+.side { left: 6.4%; top: 9%; font: 800 calc(64 * var(--u))/1 "Helvetica Neue", Arial, sans-serif; }
+.length { right: 5.6%; top: 49.8%; width: 8%; text-align: center; font: 700 calc(27 * var(--u))/calc(43 * var(--u)) "Helvetica Neue", Arial, sans-serif; color: var(--paper); }
+
+.window {
+  left: calc(156 * var(--u)); top: calc(283 * var(--u)); width: calc(663 * var(--u)); height: calc(132 * var(--u)); overflow: hidden;
+  border-radius: calc(26 * var(--u)); background: #1b1c1f; cursor: grab; touch-action: pan-y;
+}
+.window::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 calc(12 * var(--u)) calc(14 * var(--u)) #000b, inset calc(6 * var(--u)) 0 calc(8 * var(--u)) #0007; background: linear-gradient(105deg, #ffffff1f 18%, transparent 18.5% 58%, #ffffff12 58.5% 66%, transparent 66.5%); }
+.pack, .hub { border-radius: 50%; position: absolute; top: 57%; aspect-ratio: 1; translate: -50% -50%; background-size: 100% 100%; }
+.pack { width: calc(480 * var(--u)); background-image: var(--reel); transition: transform 1s linear; }
+.hub { width: calc(136 * var(--u)); background-image: var(--hub); }
+#supply, .hub { left: 19.3%; }
+#takeup, .hub + .hub { left: 80.7%; }
+
+.lid {
+  left: calc(140 * var(--u)); top: calc(322 * var(--u)); width: calc(1102 * var(--u)); height: calc(700 * var(--u)); pointer-events: none; z-index: 2;
+  background: url("/lid.webp") 0 0 / 100% 100%;
+  transform: perspective(calc(5200 * var(--u))) rotateX(0deg); transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.5, 0, 1, .6);
+}
+/* Reflections slide over the glass as you move. */
+.lid::before { content: ""; position: absolute; inset: 0; clip-path: inset(7.2% 5.2% 7.4% round calc(30 * var(--u))); background: var(--glass) calc(var(--lean, 0) * 60 * var(--u)) 0 / 100% 100% no-repeat; }
+.lid.open { transform: perspective(calc(5200 * var(--u))) rotateX(-79deg); transition: transform .34s cubic-bezier(.2, 1.5, .5, 1); }
+
+/* ---------- keys, volume, hotline: real controls over the rendered ones ---------- */
+.key, #hotline button { border: 0; padding: 0; background: none; }
+.key { --y: 1008; top: calc(1008 * var(--u)); height: calc(204 * var(--u)); border-radius: calc(20 * var(--u)); z-index: 2; }
+#play { --x: 172; left: calc(172 * var(--u)); width: calc(256 * var(--u)); }
+#stop { --x: 428; left: calc(428 * var(--u)); width: calc(262 * var(--u)); }
+.key::before, #hotline button::before { position: absolute; inset: 0; opacity: 0; }
+.key::before { clip-path: inset(calc(5 * var(--u)) 0 0); }
+.key:active::before, .key[aria-pressed=true]::before, #hotline button:active::before { opacity: 1; }
+/* Until the picture has arrived, the controls carry their own names. */
+.key span, .volume span, #hotline label { font: 13px Metal, "Helvetica Neue", sans-serif; }
+.volume span, #hotline label { color: #fff; }
+.ready .key span, .ready .volume span, .ready #hotline label { opacity: 0; }
+
+.volume { --at: 1; left: calc(752 * var(--u)); top: calc(1070 * var(--u)); width: calc(464 * var(--u)); height: calc(130 * var(--u)); }
+.volume i { position: absolute; left: calc((12 + 336 * var(--at)) * var(--u)); top: calc(4 * var(--u)); width: calc(100 * var(--u)); height: calc(122 * var(--u)); background: url("/thumb.webp") 0 0 / 100% 100%; }
+.volume input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: grab; touch-action: pan-y; }
+.volume:has(:focus-visible) { outline: 3px solid var(--paper); border-radius: 8px; }
+
+#hotline { inset: 0; pointer-events: none; }
+#hotline > * { pointer-events: auto; }
+#hotline label { left: calc(200 * var(--u)); top: calc(1408 * var(--u)); }
+#link {
+  left: calc(172 * var(--u)); top: calc(1262 * var(--u)); width: calc(768 * var(--u)); height: calc(140 * var(--u)); padding: 0 calc(34 * var(--u));
+  border: 0; border-radius: calc(28 * var(--u)); background: none; font-size: max(16px, 32 * var(--u)); user-select: text; -webkit-user-select: text;
+}
+#link::placeholder { color: #565c6b; opacity: 1; }
+#link:focus-visible { outline: 3px solid var(--hot); outline-offset: -1px; }
+#hotline button { --x: 956; --y: 1236; left: calc(956 * var(--u)); top: calc(1236 * var(--u)); width: calc(266 * var(--u)); height: calc(168 * var(--u)); border-radius: calc(84 * var(--u)); font-weight: 700; font-size: max(13.5px, 32 * var(--u)); color: #fff; text-shadow: 0 -1px 1px #7a1d0099; }
+#hotline button:active { padding-top: calc(8 * var(--u)); }
+#hotline :disabled { cursor: not-allowed; color: #565c6b; }
+#hotline button:disabled { color: #ffffffb0; }
+
+.screw { top: calc(1407 * var(--u)); left: calc(var(--x) * var(--u)); width: calc(44 * var(--u)); aspect-ratio: 1; border-radius: 50%; cursor: pointer; background: url("/body.webp") calc(var(--x) * var(--u) * -1) calc(-1407 * var(--u)) / calc(1498 * var(--u)) calc(1786 * var(--u)); rotate: calc(var(--turns, 0) * 90deg); transition: rotate .28s cubic-bezier(.3, 1.6, .5, 1); }
+.screw::after { content: ""; position: absolute; inset: calc(-14 * var(--u)); }
+
+/* The answer from the hotline comes out from under the player, on a slip of paper. */
+.slip {
+  left: calc(230 * var(--u)); width: calc(920 * var(--u)); top: calc(1519 * var(--u)); z-index: 7; overflow: hidden; padding: 0 12px 14px; margin: 0 -12px; pointer-events: none;
+  font-size: 14px; line-height: 1.35; text-align: center; text-wrap: balance;
+}
+.slip span {
+  display: block; padding: 14px 16px 12px; border-radius: 0 0 2px 2px; background: linear-gradient(#5b3a0066, transparent 16px), var(--paper); box-shadow: 1px 2px 3px #6b430055, 3px 6px 10px #6b430050;
+  transform: translateY(calc(-100% - 14px)); transition: transform .5s cubic-bezier(.2, 1.2, .4, 1);
+}
+.slip.out span { transform: none; }
+
+/* ---------- beside the player ---------- */
+.shelf { width: min(100% - 32px, 460px); margin-top: calc(72px + 330 * var(--below) * var(--u)); }
+.lede { font-size: clamp(38px, 4.4vw, 58px); line-height: .98; font-weight: 700; letter-spacing: -.045em; }
+.shelf h2 { margin: 28px 0 10px; font-size: 18px; letter-spacing: -.01em; }
+/* Where the headphones start out. */
+.rest { position: absolute; left: calc(20 * var(--u)); top: 10px; width: calc(590 * var(--u)); height: calc(533 * var(--u)); }
+
+#queue { list-style: none; padding: 0; }
+#queue:empty { display: none; }
+#queue:not(:empty) + .empty { display: none; }
+.empty { max-width: 34ch; }
+/* A cassette case seen from its spine: a paper card inside clear plastic. */
+.spine { --one: #d8412f; --two: #f08a24; position: relative; aspect-ratio: 1046 / 158; margin-bottom: -1px; animation: shelve .45s var(--ease); }
+.spine:nth-child(3n + 2) { left: 6px; }
+.spine:nth-child(4n + 3) { left: -5px; }
+.spine::before { content: ""; position: absolute; inset: 9% 1.2% 13%; border-radius: 2px; background: linear-gradient(90deg, var(--one) 4%, var(--two) 4% 7%, transparent 7%), var(--paper); }
+.spine::after { content: ""; position: absolute; left: -2.3%; top: -10%; width: 104.6%; aspect-ratio: 820 / 158; background: url("/case.webp") 0 0 / 100% 100%; }
+.spine b, .spine span { position: absolute; top: 0; bottom: 4%; display: flex; align-items: center; }
+.spine b { left: 11%; right: 14%; font: 400 24px/1.2 Tape, "Comic Sans MS", cursive; color: #1d2f66; }
+.spine b i { padding-block: .3em; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spine span { right: 4.5%; font-size: 13px; font-variant-numeric: tabular-nums; }
+@keyframes shelve { from { transform: translateX(60px) rotate(2deg); opacity: 0; } }
+
+/* The desk goes on under the footer. */
+footer { position: relative; z-index: 6; margin-top: calc(-64px - env(safe-area-inset-bottom)); display: flex; gap: 4px; justify-content: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+footer a { color: inherit; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; opacity: .75; }
+footer a:hover, footer a:focus-visible { opacity: 1; }
+footer svg { width: 22px; height: 22px; fill: currentColor; }
+
+@media (min-width: 920px) {
+  :root { --u: clamp(.34px, (100svh - 190px) / 1420, .5px); }
+  :root.crowded { --u: min(clamp(.28px, (100svh - 190px) / 1720, .44px), (100vw - 420px) / 1708); }
+  main { flex-direction: row; align-items: flex-start; justify-content: center; gap: calc(clamp(40px, 7vw, 110px) + 400 * var(--room) * var(--u)); }
+  .player { margin-top: calc(176px - 100 * var(--u)); }
+  .shelf { flex: 0 1 420px; margin-top: 0; padding-top: 396px; position: relative; }
+  .rest { left: 10px; top: 14px; width: 372px; height: 336px; }
+  #note { font-size: 20px; }
+  .crowded footer { justify-content: flex-end; padding-right: max(24px, (100vw - 1160px) / 2); }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
