@@ -1,3 +1,10 @@
+# [1.16.0](https://github.com/obviyus/chanson.live/compare/v1.15.0...v1.16.0) (2026-12-24)
+
+
+### Features
+
+* **web:** rebuild the page as a Walkman you can plug into ([#11](https://github.com/obviyus/chanson.live/issues/11)) ([d8e75fd](https://github.com/obviyus/chanson.live/commit/d8e75fd6e69b45220c24c0890cc75df85d2d48ac))
+
 # [1.15.0](https://github.com/obviyus/chanson.live/compare/v1.14.2...v1.15.0) (2026-12-24)
 
 
