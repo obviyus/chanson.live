@@ -146,10 +146,10 @@ function connect(attempt = 0): void {
   };
 }
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    download?.cancel();
-    process.exit(0);
-  });
-}
+const stop = () => {
+  download?.cancel();
+  process.exit(0);
+};
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
 connect();

@@ -94,7 +94,7 @@ function start(track: Track, requestedBy?: string | null): boolean {
 function read(): Uint8Array | null {
   if (!playing) return null;
   const { audio, track } = playing;
-  let broken = false;
+  let broken: boolean;
   try {
     const packet = audio.next();
     if (packet) {

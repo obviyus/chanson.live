@@ -5,6 +5,7 @@ import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpusFile } from "../server/webm";
+import type { State } from "../state";
 
 // The real server and the real downloader, with a stand-in for yt-dlp.
 
@@ -59,14 +60,14 @@ async function until(what: string, check: () => unknown, ms = 15_000): Promise<v
   }
 }
 
-const get = async (path: string) => (await fetch(base + path)).json() as Promise<any>;
-const playing = async () => (await get("/api/state")).track?.source_id ?? null;
-const ready = async (value: boolean) => (await get("/api/state")).ready === value;
+const state = async () => (await fetch(`${base}/api/state`)).json() as Promise<State>;
+const playing = async () => (await state()).track?.source_id ?? null;
+const ready = async (value: boolean) => (await state()).ready === value;
 const request = (name: string) => fetch(`${base}/api/queue`, { method: "POST", body: JSON.stringify({ url: watch(name), requested_by: "Listener" }) });
 const skip = () => fetch(`${base}/api/skip`, { method: "POST" });
 const saved = (name: string) => Bun.file(join(dir, "downloads", `${id(name)}.webm`));
 
-const waiting = async (): Promise<string[]> => (await get("/api/state")).queue.map((song: { source_id: string }) => song.source_id);
+const waiting = async (): Promise<string[]> => (await state()).queue.map((song) => song.source_id);
 /** Playing because it was requested: the shuffled rotation may pick the same song. */
 const started = async (name: string) => (await playing()) === id(name) && !(await waiting()).includes(id(name));
 const isIntact = async (name: string) => Buffer.from(await saved(name).arrayBuffer()).equals(song);
@@ -145,7 +146,7 @@ test("a request interrupts filler and plays before its download ends", async () 
   await request("slow1");
   await until("song", () => started("slow1"));
   expect(await saved("slow1").exists()).toBe(false);
-  expect((await get("/api/state")).track).toMatchObject({ title: `Song ${id("slow1")}`, uploader: "Channel", duration_sec: 60 });
+  expect((await state()).track).toMatchObject({ title: `Song ${id("slow1")}`, uploader: "Channel", duration_sec: 60 });
   await until("file", () => saved("slow1").exists());
   expect(await isIntact("slow1")).toBe(true);
   await skip();
@@ -189,7 +190,7 @@ test("a visitor gets the station and an audio offer at once, and counts as a lis
   ws.send('{"play":true}');
   await until("counted again", () => seen.listeners === 1);
   ws.close();
-  await until("gone", async () => (await get("/api/state")).listeners === 0);
+  await until("gone", async () => (await state()).listeners === 0);
 });
 
 test("the page carries the current song, safely", async () => {

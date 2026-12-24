@@ -3,18 +3,18 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun --watch app/server/index.ts",
     "start": "NODE_ENV=production bun app/server/index.ts",
     "provider": "bun app/provider/index.ts",
-    "test": "bun test app/tests && tsc && tsc -p app/web"
+    "test": "bun check && bun check -p app/web && bun lint && bun test"
   },
   "dependencies": {
-    "mediasoup": "^3.19.14"
+    "mediasoup": "3.34.1"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "typescript": "^5.7.2"
+    "@types/bun": "1.5.0"
   },
   "trustedDependencies": ["mediasoup"]
 }
