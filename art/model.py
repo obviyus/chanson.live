@@ -10,10 +10,10 @@ SHELLS = {"coal": "#2c2f37", "cream": "#ddd6c4", "brown": "#4d382b", "slate": "#
 PLUGS = {"you": "#f0591d", "ink": "#1c2947", "wine": "#8e2c45", "ivory": "#efe8d6", "teal": "#1c7f7b", "brown": "#5a4334"}
 
 def build(shell="coal", pressed=(), lit=False, orange_down=False):
-    blue = mat("blue", "#2a58a0", .36, .7, .5, ("grain", 160, .10)); navy = mat("navy", "#152a52", .45, .5)
+    blue = mat("blue", "#2a5cab", .38, .3, .55, ("grain", 160, .12)); navy = mat("navy", "#152a52", .45, .5)
     steel = mat("steel", "#cfd2d5", .30, 1, 0, ("brushed", 55, .10), .3); chrome = mat("chrome", "#e8eaec", .12, 1)
-    dark = mat("dark", "#15171c", .5, 0, 0, ("grain", 220, .15)); black = mat("black", "#08090c", .18, 0, .6); gold = mat("gold", "#d9a742", .22, 1)
-    keymat = mat("keymat", "#dfdfdc", .42, 0, .15, ("grain", 260, .06)); ink = mat("ink", "#1a2238", .5); hot = mat("hot", "#f25c05", .42, 0, .15)
+    dark = mat("dark", "#15171c", .5, 0, 0, ("grain", 220, .15)); black = mat("black", "#08090c", .18, 0, .6); satin = mat("satin", "#a4a8ad", .38, 1, 0, ("grain", 90, .1))
+    keymat = mat("keymat", "#dfdfdc", .42, 0, .15, ("grain", 260, .06)); ink = mat("ink", "#1a2238", .5); hot = mat("hot", "#f25c05", .42, 0, .15); candy = mat("candy", "#f04e08", .34, 0, .3)
     cream = mat("cream", "#f6f0e0", .7, 0, 0, ("grain", 300, .10)); print_ = mat("print", "#dfe7f5", .5); rubber = mat("rubber", "#1d1f25", .7)
     split = 5.12; well = (-2.74, KEY_Y, 5.36, 1.98, .24)
     # --- body
@@ -56,21 +56,21 @@ def build(shell="coal", pressed=(), lit=False, orange_down=False):
     plate(RAIL[0], RAIL[1], RAIL[2] + .3, .7, .5, 1.5, .1, black, .02, group="body")
     text("Volume", RAIL[0] - RAIL[2] / 2, RAIL[1] + .88, 2.206, .32, print_, .004, align="LEFT", group="body")
     for i in range(11): plate(RAIL[0] - 1.82 + i * .364, RAIL[1] + .42, .035, .1 + .016 * i, 2.19, 2.204, .01, print_, .001, group="body")
-    thumb = "thumb"; box(RAIL[0], RAIL[1], .92, .98, 1.7, 2.5, .13, chrome, .06, thumb)
-    for i in range(7): box(RAIL[0] - .3 + i * .1, RAIL[1], .05, .8, 2.4, 2.58, .02, steel, .018, thumb)
-    box(RAIL[0], RAIL[1], .035, .8, 2.4, 2.6, .01, hot, .008, thumb)
+    thumb = "thumb"; knob = mat("knob", "#d5d4cf", .4, .15, .3); box(RAIL[0], RAIL[1], .92, .98, 2.08, 2.62, .13, knob, .07, thumb)
+    for i in range(7): box(RAIL[0] - .3 + i * .1, RAIL[1], .05, .8, 2.5, 2.7, .02, knob, .018, thumb)
+    box(RAIL[0], RAIL[1], .045, .8, 2.5, 2.72, .01, hot, .008, thumb)
     # --- hotline
     plate(SLOT[0], SLOT[1], SLOT[2] + .3, SLOT[3] + .3, .5, 1.86, .3, cream, .02, group="body")
-    text("Hotline", SLOT[0] - SLOT[2] / 2 + .04, SLOT[1] + 1.06, 2.206, .32, mat("hotprint", "#ffc29c", .5), .004, align="LEFT", group="body")
-    plate(*BUTTON, 2.12, 2.24, .8, chrome, .05, holes=[(BUTTON[0], BUTTON[1], BUTTON[2] - .14, BUTTON[3] - .14, .71)], group="body")
-    z = 2.36 if orange_down else 2.78; dome(BUTTON[0], BUTTON[1], BUTTON[2] - .2, BUTTON[3] - .2, 1.6, z, hot, "orange")
-    for sx in (-1, 1): screw(sx * 5.5, -6.88, 2.2, chrome, dark)
+    text("Hotline", -5.12, -6.9, 2.206, .32, print_, .004, align="LEFT", group="body")
+    plate(*BUTTON, 2.12, 2.24, .8, satin, .05, holes=[(BUTTON[0], BUTTON[1], BUTTON[2] - .14, BUTTON[3] - .14, .71)], group="body")
+    z = 2.36 if orange_down else 2.78; dome(BUTTON[0], BUTTON[1], BUTTON[2] - .2, BUTTON[3] - .2, 1.6, z, candy, "orange")
+    for sx in (-1, 1): screw(sx * 5.5, -6.88, 2.17, satin, black)
     for x in JACKS:
         rod((x, H / 2 - .1, JACK_Z), (x, H / 2 + .1, JACK_Z), .45, chrome, "body", bev=.04, n=6); rod((x, H / 2, JACK_Z), (x, H / 2 + .42, JACK_Z), .33, chrome, "body", bev=.05); rod((x, H / 2 + .2, JACK_Z), (x, H / 2 + .43, JACK_Z), .19, black, "body")
     # --- lid
     plate(BAY[0], BAY[1], 11.36, 7.46, 2.2, 2.46, .62, steel, .09, holes=[(BAY[0], BAY[1], 10.42, 6.52, .34)], group="lid")
     plate(BAY[0], BAY[1], 10.6, 6.7, 2.26, 2.36, .36, mat("glass", "#ffffff", .03, 0, 0, trans=1, ior=1.3), .02, group="glass")
-    cassette(shell, cream); reels()
+    cassette(shell, paper_mat("label", "#fdf7e8")); reels()
 
 def key(x, y, w, h, z0, z1, m, group):
     """A key with a hollow for the finger."""
@@ -79,8 +79,15 @@ def key(x, y, w, h, z0, z1, m, group):
     d = bpy.data.objects.new("dish", b); d.location = (x, y, z1 + 6.93); d.scale = (13, 7, 7)
     return cut(o, [d])
 
-def dome(x, y, w, h, z0, z1, m, group):
-    return box(x, y, w, h, z0, z1, h / 2, m, .5, group, 16)
+def dome(x, y, w, h, z0, z1, m, group, crown=.62, n=28):
+    """A pill whose top swells towards the middle, like a boiled sweet."""
+    rings = [(0, z0)] + [(d, z1 - crown + crown * (1 - (1 - d / (h / 2)) ** 2.6) ** .5) for d in [(h / 2 - .01) * (k / n) ** 1.6 for k in range(n + 1)]]
+    loops = [outline(w - 2 * d, h - 2 * d, h / 2 - d, 24) for d, _ in rings]; c = len(loops[0])
+    v = [(px, py, z) for loop, (_, z) in zip(loops, rings) for px, py in loop]
+    f = [(k * c + i, k * c + (i + 1) % c, (k + 1) * c + (i + 1) % c, (k + 1) * c + i) for k in range(len(rings) - 1) for i in range(c)] + [tuple(range((len(rings) - 1) * c, len(rings) * c))]
+    me = bpy.data.meshes.new("dome"); me.from_pydata(v, [], f); me.update(); o = link(bpy.data.objects.new("dome", me), m, group); o.location = (x, y, 0)
+    for q in me.polygons: q.use_smooth = True
+    return o
 
 def screw(x, y, z, m, dark):
     rod((x, y, z - .05), (x, y, z + .035), .2, m, "body", bev=.03)
@@ -89,14 +96,28 @@ def screw(x, y, z, m, dark):
 def cassette(color, paper):
     x, y = TAPE; g = "tape"; m = mat("shell", SHELLS[color], .38, 0, .25, ("grain", 120, .12)); z0, z1 = .8, 1.66; win = (x, HUB_Y, 6.9, 1.66, .3)
     plate(x, y, 10.04, 6.38, z0, z1, .32, m, .07, holes=[win], group=g)
-    b = link(prism([(-3.55, -3.12), (3.55, -3.12), (3.2, -1.72), (-3.2, -1.72)], z0, z1 + .16), m, g); b.location = (x, y, 0); bevel(b, .06, 5); smooth(b)
-    plate(x, y + .72, 9.2, 4.55, z1 - .02, z1 + .018, .16, paper, .006, holes=[(win[0], win[1], win[2] + .12, win[3] + .12, .34)], group=g)
+    b = link(prism([(-3.55, -3.12), (3.55, -3.12), (3.2, -1.72), (-3.2, -1.72)], z0, z1 + .3), m, g); b.location = (x, y, 0); bevel(b, .07, 5); smooth(b)
+    text("C-60", x, y - 2.36, z1 + .3, .52, m, .02, group=g, bev=.014)
+    for sx in (-1, 1):  # the ribs a thumb holds on to
+        for i in range(6): box(x + sx * (3.86 + i * .13), y - 2.2, .06, .62, z1 - .02, z1 + .05, .03, m, .02, g)
+    plate(x, y + .72, 9.2, 4.55, z1 - .02, z1 + .035, .16, paper, .012, holes=[(win[0], win[1], win[2] + .12, win[3] + .12, .34)], group=g)
     plate(win[0], win[1], win[2] + .1, win[3] + .1, z1 - .16, z1 - .08, .3, mat("window", "#ffffff", .04, 0, 0, trans=1, ior=1.3), .01, group="window")
     sm = mat("tapescrew", "#8a8d92", .3, 1); dk = mat("slot", "#0b0c0f", .6)
     for sx, sy in ((-4.72, 2.9), (4.72, 2.9), (-4.72, -2.9), (4.72, -2.9)): 
         rod((x + sx, y + sy, z1 - .02), (x + sx, y + sy, z1 + .02), .13, sm, g, bev=.015)
         box(x + sx, y + sy, .17, .04, z1, z1 + .024, .01, dk, 0, g).rotation_euler[2] = .6 * sx; box(x + sx, y + sy, .04, .17, z1, z1 + .024, .01, dk, 0, g).rotation_euler[2] = .6 * sx
-    for sx, r in ((-2.55, .2), (2.55, .2), (-1.3, .13), (1.3, .13)): rod((x + sx, y - 2.62, z1 + .12), (x + sx, y - 2.62, z1 + .164), r, dk, g)
+    for sx, r in ((-2.55, .2), (2.55, .2), (-1.3, .13), (1.3, .13)): rod((x + sx, y - 2.62, z1 + .26), (x + sx, y - 2.62, z1 + .304), r, dk, g); ring(x + sx, y - 2.62, z1 + .3, r + .03, m, g)
+
+def ring(x, y, z, r, m, group):
+    bpy.ops.mesh.primitive_torus_add(location=(x, y, z), major_radius=r, minor_radius=.025, major_segments=48, minor_segments=10); o = bpy.context.object; o.data.materials.append(m); o["group"] = group
+    for p in o.data.polygons: p.use_smooth = True
+
+def paper_mat(name, color):
+    """Card with fibres in it: colour that wanders a little, and a faint tooth."""
+    m = mat(name, color, .75, 0, 0, ("grain", 70, .35)); n, l = m.node_tree.nodes, m.node_tree.links
+    co = n.new("ShaderNodeTexCoord"); mp = n.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 5, 1); nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9; nz.inputs["Detail"].default_value = 12; nz.inputs["Roughness"].default_value = .8
+    mix = n.new("ShaderNodeMix"); mix.data_type = "RGBA"; c = hexc(color); mix.inputs[6].default_value = (*[v * .84 for v in c], 1); mix.inputs[7].default_value = (*[min(1, v * 1.08) for v in c], 1)
+    l.new(co.outputs["Object"], mp.inputs["Vector"]); l.new(mp.outputs["Vector"], nz.inputs["Vector"]); l.new(nz.outputs["Fac"], mix.inputs["Factor"]); l.new(mix.outputs[2], n["Principled BSDF"].inputs["Base Color"]); return m
 
 def reels():
     z = 1.05; wound = mat("wound", "#4a2c1c", .32, .35, .2, aniso=.0)
@@ -121,25 +142,25 @@ def plug(color, x=0, y=0):
 
 def headphones(cable=-1):
     """Steel band and orange foam, folded flat. About 11 cm across."""
-    g = "phones"; steel = mat("band", "#b9bdc2", .34, 1); blk = mat("holder", "#17181c", .42, 0, .3); chrome = mat("chrome3", "#eceef0", .1, 1)
+    g = "phones"; steel = mat("band", "#d4d7da", .24, 1, 0, ("brushed", 40, .06)); blk = mat("holder", "#17181c", .42, 0, .3); chrome = mat("chrome3", "#eceef0", .1, 1)
     foam = mat("foam", "#f2611c", .95, sheen=.15); n, l = foam.node_tree.nodes, foam.node_tree.links; co = n.new("ShaderNodeTexCoord"); v = n.new("ShaderNodeTexVoronoi"); v.inputs["Scale"].default_value = 26; nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 60
     bp = n.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1; bp.inputs["Distance"].default_value = .035; bp2 = n.new("ShaderNodeBump"); bp2.inputs["Strength"].default_value = .8; bp2.inputs["Distance"].default_value = .02
     l.new(co.outputs["Object"], v.inputs["Vector"]); l.new(co.outputs["Object"], nz.inputs["Vector"]); l.new(v.outputs["Distance"], bp.inputs["Height"]); l.new(nz.outputs["Fac"], bp2.inputs["Height"]); l.new(bp.outputs["Normal"], bp2.inputs["Normal"]); l.new(bp2.outputs["Normal"], n["Principled BSDF"].inputs["Normal"])
-    rmp = n.new("ShaderNodeMapRange"); mix = n.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.inputs[6].default_value = (*hexc("#d85a08"), 1); mix.inputs[7].default_value = (*hexc("#ff8018"), 1); rmp.inputs["From Max"].default_value = .55; l.new(v.outputs["Distance"], rmp.inputs["Value"]); l.new(rmp.outputs["Result"], mix.inputs["Factor"]); l.new(mix.outputs[2], n["Principled BSDF"].inputs["Base Color"])
+    rmp = n.new("ShaderNodeMapRange"); mix = n.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.inputs[6].default_value = (*hexc("#ea6408"), 1); mix.inputs[7].default_value = (*hexc("#ff9430"), 1); rmp.inputs["From Max"].default_value = .55; l.new(v.outputs["Distance"], rmp.inputs["Value"]); l.new(rmp.outputs["Result"], mix.inputs["Factor"]); l.new(mix.outputs[2], n["Principled BSDF"].inputs["Base Color"])
     R = 4.75; ys = 1.12
-    c = bpy.data.curves.new("band", "CURVE"); c.dimensions = "3D"; c.extrude = .3; c.bevel_depth = .035; c.bevel_resolution = 4; sp = c.splines.new("POLY"); N = 96; sp.points.add(N)
+    c = bpy.data.curves.new("band", "CURVE"); c.dimensions = "3D"; c.extrude = .29; c.bevel_depth = .06; c.bevel_resolution = 4; sp = c.splines.new("POLY"); N = 96; sp.points.add(N)
     for i, p in enumerate(sp.points): a = radians(-12 + 204 * i / N); p.co = (R * cos(a), R * ys * sin(a), .75, 1); p.tilt = radians(62)
     sp.use_smooth = True; o = bpy.data.objects.new("band", c); bpy.context.scene.collection.objects.link(o); c.materials.append(steel); o["group"] = g; c.twist_mode = "Z_UP"
     for sx in (-1, 1):
         x, y = sx * 4.5, -1.75; rod((sx * 4.66, -.1, .8), (sx * 4.62, -1.9, .8), .2, blk, g, bev=.08); box(sx * 4.66, -.05, .62, .95, .4, 1.2, .16, blk, .1, g)
         rod((x, y - .5, .25), (x, y - .5, .8), 1.62, blk, g, bev=.14, n=96); rod((x, y - .5, .75), (x, y - .5, .95), 1.45, chrome, g, bev=.05, n=96)
         o = pad(x, y - .5, .72, foam, g)
-        t = bpy.data.textures.new("lump", "CLOUDS"); t.noise_scale = .35; d = o.modifiers.new("lump", "DISPLACE"); d.texture = t; d.strength = .035
+        t = bpy.data.textures.new("lump", "CLOUDS"); t.noise_scale = .35; d = o.modifiers.new("lump", "DISPLACE"); d.texture = t; d.strength = .012
     rod((cable * 4.5, -3.75, .5), (cable * 4.5, -4.35, .5), .19, blk, g, r2=.12, bev=.03)
 
 def pad(x, y, z, m, group):
     """A foam cushion: a fat ring that sinks a little in the middle."""
-    prof = [(0, .70), (.35, .70), (.75, .76), (1.1, .84), (1.4, .80), (1.62, .62), (1.74, .34), (1.74, .1), (1.62, -.08), (0, -.08)]
+    prof = [(0, .52), (.35, .54), (.72, .70), (1.02, .92), (1.32, .92), (1.58, .72), (1.75, .38), (1.75, .1), (1.62, -.08), (0, -.08)]
     from mathutils.geometry import interpolate_bezier
     import bmesh
     pts = []; P = [prof[0]] + prof + [prof[-1]]
@@ -162,10 +183,10 @@ def case(x=0, y=0):
 
 def light(desk=True):
     s = bpy.context.scene
-    area((-10, 13, 17), 12, 1900, (1, .97, .92)); area((14, 6, 11), 4, 520, (.86, .93, 1), size_y=14); area((1, -17, 9), 16, 330, (1, .93, .84), size_y=3); area((0, 2, 26), 20, 700, (1, .98, .95), size_y=3)
-    w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True; n = w.node_tree.nodes; bg = n["Background"]; bg.inputs[0].default_value = (1, .92, .78, 1); bg.inputs[1].default_value = .45
+    area((-10, 13, 17), 12, 1900, (1, .97, .92)); area((14, 6, 11), 4, 520, (.86, .93, 1), size_y=14); area((1, -20, 7), 18, 900, (.80, .89, 1), size_y=4); area((0, 2, 26), 20, 700, (1, .98, .95), size_y=3)
+    w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True; n = w.node_tree.nodes; bg = n["Background"]; bg.inputs[0].default_value = (1, .95, .89, 1); bg.inputs[1].default_value = .45
     if desk:
-        bpy.ops.mesh.primitive_plane_add(size=300); d = bpy.context.object; d.data.materials.append(mat("desk", "#f3b23a", .85)); d.is_shadow_catcher = True; d["group"] = "desk"
+        bpy.ops.mesh.primitive_plane_add(size=300); d = bpy.context.object; d.data.materials.append(mat("desk", "#f3b23a", .85)); d.is_shadow_catcher = True; d.visible_glossy = d.visible_diffuse = False; d["group"] = "desk"
 
 def show(*groups):
     """Only these groups reach the camera. The rest still blocks and reflects light."""

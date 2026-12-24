@@ -47,6 +47,7 @@ async function showTrack(): Promise<void> {
   const swap = shown !== null && shown !== id;
   const animate = swap && !still.matches && !document.hidden;
   shown = id;
+  if (swap) peek(false);
   if (animate) {
     lid.classList.add("open");
     clack(0.4);
@@ -66,10 +67,8 @@ async function showTrack(): Promise<void> {
   });
   if (track) {
     const { song, artist } = label(track);
-    $("title").textContent = song;
-    $("title").className = song.length < 17 ? "short" : "";
+    write("A", song, artist);
     $("title").title = track.title;
-    $("artist").textContent = artist;
     $("length").textContent = track.duration_sec ? clock(track.duration_sec) : "";
   }
   document.title = track ? `${tidy(track.title)} on chanson.live` : "chanson.live";
@@ -78,6 +77,35 @@ async function showTrack(): Promise<void> {
   }
   showProgress();
 }
+
+function write(side: string, song: string, artist: string): void {
+  $("side").textContent = side;
+  $("title").textContent = song;
+  $("title").className = song.length < 17 ? "short" : "";
+  $("artist").textContent = artist;
+}
+
+/** Stop, pressed when nothing plays, opens the lid. Then a tap turns the tape over. */
+function peek(on: boolean): void {
+  if (on === tape.classList.contains("peek") || (on && !state.track)) return;
+  tape.classList.toggle("peek", on);
+  lid.classList.toggle("open", on);
+  clack(on ? 0.5 : 0.8, on ? 1.4 : 1);
+  if (!on && $("side").textContent === "B" && state.track) {
+    const { song, artist } = label(state.track);
+    write("A", song, artist);
+  }
+}
+tape.onclick = async () => {
+  if (!tape.classList.contains("peek") || tape.classList.contains("over")) return;
+  tape.classList.add("over");
+  clack(0.3, 2);
+  await pause(still.matches ? 0 : 250);
+  const { song, artist } = label(state.track!);
+  if (tape.classList.contains("peek")) $("side").textContent === "A" ? write("B", "Your song here", "paste a link below") : write("A", song, artist);
+  await pause(still.matches ? 0 : 260);
+  tape.classList.remove("over");
+};
 
 function showQueue(): void {
   const list = $("queue");
@@ -294,6 +322,7 @@ function press(on: boolean): void {
   playing = on;
   send({ play: on });
   if (on) {
+    peek(false);
     void start();
     cords.plugIn();
   } else audio.pause();
@@ -310,7 +339,7 @@ function showStatus(): void {
 }
 
 play.onclick = () => { press(true); clack(); };
-$("stop").onclick = () => { press(false); clack(0.8); };
+$("stop").onclick = () => { playing ? press(false) : peek(!tape.classList.contains("peek")); clack(0.8); };
 audio.onpause = () => press(false); // from the lock screen or a headset
 if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("play", () => press(true));
@@ -336,11 +365,33 @@ const setVolume = () => {
   if (adjustable) audio.volume = level;
 };
 setVolume();
+let notch = Number(volume.value);
 volume.oninput = () => {
+  if (Math.round(notch * 10) !== Math.round(Number(volume.value) * 10)) clack(0.22, 2.2);
+  notch = Number(volume.value);
   setVolume();
   if (adjustable) localStorage.setItem("volume", volume.value);
   else say(audio.muted ? "Muted." : "Use your phone's own buttons for volume. All the way left mutes.");
 };
+
+// The screws turn. They should not.
+document.querySelectorAll<HTMLElement>(".screw").forEach((screw) => {
+  let turns = 0;
+  screw.onclick = () => {
+    screw.style.setProperty("--turns", String(++turns));
+    clack(0.35, 1.8);
+    if (turns % 4 === 0) say(["Careful. That one holds the radio together.", "It was fine the way it was.", "Lefty loosey. Please don't."][(turns / 4 - 1) % 3]!);
+  };
+});
+
+// The reflection in the glass moves with the mouse, or with the phone.
+let lean = 0, leaning = 0;
+const leanTo = (to: number) => {
+  lean = Math.max(-1, Math.min(1, to));
+  if (!still.matches) leaning ||= requestAnimationFrame(() => { leaning = 0; lid.style.setProperty("--lean", lean.toFixed(2)); });
+};
+addEventListener("pointermove", ({ pointerType, clientX }) => pointerType === "mouse" && leanTo((clientX / innerWidth) * 2 - 1), { passive: true });
+if (matchMedia("(pointer: coarse)").matches) addEventListener("deviceorientation", ({ gamma }) => gamma !== null && leanTo(gamma / 30));
 
 const meter = $("meter");
 let lit = 0, usualLevel = 0, lastBeat = 0;
@@ -411,6 +462,7 @@ function update(changes: Partial<State>): void {
 const picture = new Image();
 const details = () => {
   player.classList.add("details");
+  document.body.classList.add("details");
   // In page order, so the phone's own picture is known before the usual one is asked for.
   for (const image of document.querySelectorAll<HTMLElement>("[data-src]")) image.setAttribute(image.matches("source") ? "srcset" : "src", image.dataset.src!);
 };

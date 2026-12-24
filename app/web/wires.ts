@@ -21,6 +21,9 @@ interface Wire {
 }
 type Grab = { x: number; y: number; wire?: Wire } & ({ stick: Stick; along: number; across: number } | { point: Point });
 
+/** The outline of a beat: places on the wire, which way is sideways there, and how thick it is. */
+type Bulge = { x: number; y: number; nx: number; ny: number; r: number }[];
+
 interface Desk {
   canvas: HTMLCanvasElement;
   headphones: HTMLElement;
@@ -38,7 +41,11 @@ interface Desk {
 
 /** Sleeve, shine: you, then the other listeners. Same order as in plugs.webp. */
 const COLORS = [["#e4500f", "#ff9a63"], ["#1a2643", "#5f74a8"], ["#7f2239", "#cf6d88"], ["#ddd3ba", "#ffffff"], ["#17706c", "#5cc0b8"], ["#4d3829", "#a08168"]] as const;
+const blend = (a: string, b: string, t: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
+const COATS = COLORS.map(([sleeve, shine]) => [blend(sleeve, "#000000", 0.38), sleeve, blend(sleeve, shine, 0.55), blend(blend(sleeve, shine, 0.55), "#ffffff", 0.7)]);
 const POINTS = 26, STEP = 1000 / 120;
+/** How long a beat takes from plug to headphones. */
+const TRAVEL = 620;
 /** Share of a tug that the wire gives in to, instead of the headphones. */
 const HEAVY = 0.985;
 // The picture of the headphones: its size, the two cushions and the band. Its cable comes out of the cushion nearer the player.
@@ -126,12 +133,12 @@ export function wires(desk: Desk) {
   function yours(jack: number | null): Wire {
     const home = place.jacks[jack ?? place.home]!, inward = Math.sign(phones.a.x - home.x) || 1, length = plugLength(), { cm } = place;
     const seat = jack !== null, narrow = inward < 0; // on a phone the loose plug lies flat, under the headphones
-    const a = seat ? point(home.x, home.y) : narrow ? point(home.x - cm * 4.4, home.y - cm * 0.6) : point(home.x + cm * 1.3, home.y - cm * 1.7);
-    const b = seat ? point(a.x, a.y - length) : narrow ? point(a.x + length * 0.985, a.y - length * 0.17) : point(a.x + length * 0.55, a.y - length * 0.83);
-    const plug = { a, b, length }, ahead = cm * (narrow && !seat ? 1.4 : 2.6) / length;
+    const a = seat ? point(home.x, home.y) : narrow ? point(home.x - cm * 4.4, home.y - cm * 0.6) : point(home.x + cm * 1.75, home.y - cm * 1.05);
+    const b = seat ? point(a.x, a.y - length) : narrow ? point(a.x + length * 0.985, a.y - length * 0.17) : point(a.x + length * 0.16, a.y + length * 0.987);
+    const plug = { a, b, length }, ahead = cm * (seat ? 2.6 : narrow ? 1.4 : 2) / length;
     const laid = lay(b, phones.a, { x: (b.x - a.x) * ahead, y: (b.y - a.y) * ahead }, { x: narrow ? cm : 0, y: cm * (narrow ? 1.4 : 3.4) });
     // Long enough to reach the jack without dragging the headphones along.
-    const enough = (narrow ? 1.1 : 1.3) * Math.hypot(phones.a.x - home.x, phones.a.y - home.y + length);
+    const enough = Math.max(cm * 5, 1.3 * Math.hypot(phones.a.x - home.x, phones.a.y - home.y + length));
     return { who: "you", color: 0, plug, points: laid.points, segment: Math.max(laid.segment, enough / (POINTS - 1)), jack, flying: false };
   }
 
@@ -145,6 +152,7 @@ export function wires(desk: Desk) {
     const laid = lay(settled ? plug.b : point(x, y - length), point(exit.x, exit.y), { x: 0, y: -place.cm * 3 }, exit.y < 0 ? { x: place.cm, y: height * 0.12 } : { x: x * 0.5, y: place.cm * [2, 0, -3, 0, 3][index % 5]! });
     if (!settled) for (const p of laid.points) p.y = p.py = p.y - y - length;
     laid.points[0] = plug.b;
+    laid.segment *= 1.05; // nobody's wire is pulled tight
     return { who, color: 1 + (index % 5), plug, ...laid, jack, flying: !settled, exit };
   }
 
@@ -220,8 +228,8 @@ export function wires(desk: Desk) {
       for (const { plug, points, segment, jack, flying, exit, leaving } of all) {
         const next = points[1]!, last = points[POINTS - 1]!;
         for (let i = 1; i < POINTS - 1; i++) hold(points[i - 1]!, points[i]!, segment);
-        for (let i = 2; i < POINTS; i++) unfold(points[i - 2]!, points[i]!, segment * 1.9);
-        for (let i = 5; i < POINTS; i++) unfold(points[i - 5]!, points[i]!, segment * 3.7);
+        for (let i = 2; i < POINTS; i++) unfold(points[i - 2]!, points[i]!, segment * 1.955);
+        for (let i = 5; i < POINTS; i++) unfold(points[i - 5]!, points[i]!, segment * 4.05);
         const before = points[POINTS - 2]!;
         hold(before, last, segment, exit ? 0.5 : HEAVY);
         if (!exit) {
@@ -309,7 +317,7 @@ export function wires(desk: Desk) {
   function shadow(): HTMLCanvasElement | undefined {
     if (shade || !desk.plugs.naturalWidth) return shade;
     shade = document.createElement("canvas");
-    [shade.width, shade.height] = [22 * 6, 63];
+    [shade.width, shade.height] = [16 * 6, 46];
     const soft = shade.getContext("2d")!;
     soft.drawImage(desk.plugs, 0, 0, shade.width, shade.height);
     soft.globalCompositeOperation = "source-in";
@@ -336,6 +344,26 @@ export function wires(desk: Desk) {
     paint.globalAlpha = 1;
   }
 
+  /** A place on the curve that trace draws, counted in points from the plug. */
+  function along(points: Point[], at: number): { x: number; y: number } {
+    const last = POINTS - 1, i = Math.min(last - 1, Math.max(1, Math.round(at))), [a, b, c] = [points[i - 1]!, points[i]!, points[i + 1]!];
+    const start = i === 1 ? a : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, end = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
+    if (at > last - 0.5) return { x: mix(end.x, c.x, (at - last + 0.5) * 2), y: mix(end.y, c.y, (at - last + 0.5) * 2) };
+    const t = i === 1 ? at / 1.5 : at - i + 0.5;
+    return { x: mix(mix(start.x, b.x, t), mix(b.x, end.x, t), t), y: mix(mix(start.y, b.y, t), mix(b.y, end.y, t), t) };
+  }
+
+  /** A swelling in the wire, thickest at its middle, the way a snake swallows an egg. */
+  function bulge(points: Point[], middle: number, radius: number): Bulge {
+    const last = POINTS - 1, from = Math.max(0, middle - 2.6), to = Math.min(last, middle + 2.6), spots: Bulge = [];
+    for (let n = 0; n <= 22 && from < to; n++) {
+      const at = mix(from, to, n / 22), { x, y } = along(points, at), a = along(points, Math.max(0, at - 0.3)), b = along(points, Math.min(last, at + 0.3));
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1, ends = Math.min(1, at / 2, (last - at) / 2);
+      spots.push({ x, y, nx: (a.y - b.y) / length, ny: (b.x - a.x) / length, r: radius * (1 + 0.62 * ends * Math.cos(((at - middle) / 2.6) * (Math.PI / 2)) ** 2) });
+    }
+    return spots;
+  }
+
   function drawPlug({ plug: { a, b }, color, jack, flying, points }: Wire, dark: boolean): void {
     const picture = dark ? shadow() : desk.plugs;
     if (!picture || !desk.plugs.naturalWidth) return;
@@ -358,6 +386,12 @@ export function wires(desk: Desk) {
     paint.restore();
   }
 
+  /** The headphones jump a little when a beat reaches them. */
+  const nod = (now: number) => mine().jack === null ? 0 : pulses.reduce((sum, born) => {
+    const since = (now - born - TRAVEL) / 170;
+    return sum + (since > 0 && since < 1 ? 0.022 * Math.sin(since * Math.PI) : 0);
+  }, 0);
+
   function draw(now: number): void {
     paint.clearRect(0, 0, width, height);
     paint.lineCap = paint.lineJoin = "round";
@@ -367,29 +401,28 @@ export function wires(desk: Desk) {
       drawPlug(wire, true);
     }
     for (const wire of all) {
-      const [sleeve, shine] = COLORS[wire.color]!, { points } = wire;
-      trace(points, 0, 0); stroke(sleeve, size); stroke("#000", size, 0.38);
-      trace(points, -size * 0.07, -size * 0.09); stroke(sleeve, size * 0.8);
-      trace(points, -size * 0.13, -size * 0.17); stroke(shine, size * 0.38, 0.55);
-      trace(points, -size * 0.17, -size * 0.22); stroke("#fff", size * 0.13, 0.7);
-      if (wire.jack !== null && !wire.flying) {
-        for (const born of pulses) {
-          // The same beat runs down everyone's wire at the same moment.
-          const head = ((now - born) / 620) * (POINTS + 3);
-          for (const [reach, grow, alpha] of [[4, 1.15, 0.5], [3, 1.3, 0.75], [2, 1.42, 1]] as const) {
-            const from = Math.max(0, Math.floor(head - reach)), to = Math.min(POINTS - 1, Math.floor(head - 4 + reach));
-            if (to - from < 1) continue;
-            trace(points, 0, 0, 0, from, to); stroke(sleeve, size * grow, alpha);
-            trace(points, -size * 0.12, -size * 0.16, 0, from, to); stroke(shine, size * grow * 0.55, alpha * 0.8);
-          }
+      const { points } = wire, radius = size / 2;
+      // The same beat runs down everyone's wire at the same moment.
+      const beats = wire.jack === null || wire.flying ? [] : pulses.map((born) => bulge(points, ((now - born) / TRAVEL) * (POINTS + 5) - 3, radius));
+      // Dark edge, sleeve, sheen, glint: each coat goes on the wire and its beats together, so there is no seam.
+      COATS[wire.color]!.forEach((color, coat) => {
+        const [aside, share] = [[0, 1], [0.14, 0.8], [0.26, 0.38], [0.34, 0.13]][coat] as [number, number];
+        trace(points, -radius * aside, -radius * aside * 1.3); stroke(color, size * share);
+        if (!beats.length) return;
+        paint.fillStyle = color;
+        paint.beginPath();
+        for (const beat of beats) {
+          beat.forEach(({ x, y, nx, ny, r }, i) => paint[i ? "lineTo" : "moveTo"](x - r * aside + nx * r * share, y - r * aside * 1.3 + ny * r * share));
+          for (const { x, y, nx, ny, r } of [...beat].reverse()) paint.lineTo(x - r * aside - nx * r * share, y - r * aside * 1.3 - ny * r * share);
         }
-      }
+        paint.fill();
+      });
       drawPlug(wire, false);
     }
 
     const { a } = phones;
     const held = [...grabs.values()].some((grab) => "stick" in grab && grab.stick === phones);
-    headphones.style.transform = `translate(${a.x - cable[0] * scale}px, ${a.y - cable[1] * scale}px) rotate(${angle()}rad) scale(${held ? 1.025 : 1})`;
+    headphones.style.transform = `translate(${a.x - cable[0] * scale}px, ${a.y - cable[1] * scale}px) rotate(${angle()}rad) scale(${(held ? 1.025 : 1) + nod(now)})`;
     // The words follow the band but stay upright.
     const middle = spot(phones, ...inside);
     desk.note.style.transform = `translate(${middle.x}px, ${middle.y}px) translate(-50%, -50%)`;
@@ -408,7 +441,7 @@ export function wires(desk: Desk) {
     owed = Math.min(owed + now - before, STEP * 6);
     before = now;
     for (; owed >= STEP; owed -= STEP) { step(); strain(); }
-    while (pulses.length && now - pulses[0]! > 720) pulses.shift();
+    while (pulses.length && now - pulses[0]! > TRAVEL + 180) pulses.shift();
     draw(now);
     const moving = grabs.size > 0 || pulses.length > 0 || all.some(({ points, flying, leaving, plug }) =>
       flying || leaving || [plug.a, plug.b, ...points].some((p) => Math.abs(p.x - p.px) + Math.abs(p.y - p.py) > 0.03));
@@ -465,12 +498,28 @@ export function wires(desk: Desk) {
   desktop.addEventListener("pointermove", (event) => {
     const grab = grabs.get(event.pointerId);
     if (!grab) {
-      if (event.pointerType === "mouse") desktop.classList.toggle("reachable", !!grabAt(event, 12));
+      if (event.pointerType !== "mouse") return;
+      desktop.classList.toggle("reachable", !!grabAt(event, 12));
+      strum(event);
       return;
     }
     Object.assign(grab, locate(event));
     wake();
   });
+  /** Brushing past a wire makes it swing. */
+  function strum(event: PointerEvent): void {
+    const { x, y } = locate(event), dx = event.movementX, dy = event.movementY, speed = Math.hypot(dx, dy);
+    if (speed < 7 || still.matches) return;
+    const push = Math.min(2.2, speed / 14) / speed;
+    let touched = false;
+    for (const { points, segment } of all) for (const p of points.slice(1, -1)) {
+      const t = Math.min(1, Math.max(0, ((p.x - x) * -dx + (p.y - y) * -dy) / (speed * speed)));
+      if (Math.hypot(p.x - (x - dx * t), p.y - (y - dy * t)) > segment) continue;
+      p.px -= dx * push; p.py -= dy * push;
+      touched = true;
+    }
+    if (touched) wake();
+  }
   const release = (event: PointerEvent) => {
     const grab = grabs.get(event.pointerId);
     if (!grab) return;

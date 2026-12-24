@@ -1,7 +1,7 @@
 """Turns the renders in out/ into the small images the page uses. Needs cwebp."""
 import subprocess, os
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 W = "../app/web"
 L = lambda n: Image.open(f"out/{n}.png").convert("RGBA")
 def save(name, im, q=78, aq=80):
@@ -23,8 +23,8 @@ for c in ("coal", "cream", "brown", "slate"): save("tape-" + c, L("tape-" + c).c
 save("lid", L("lid").crop((140, 322, 1242, 1022)))
 # the glass is only its reflections: light added to whatever lies behind it
 g = np.array(L("glass").crop((140, 322, 1242, 1022))).astype(float)
-out = np.full_like(g, 255); out[..., 3] = np.clip(g[..., :3].mean(-1) * g[..., 3] / 255 * .62, 0, 120)
-print("glass", out[..., 3].max(), out[..., 3].mean()); save("glass", Image.fromarray(out.astype("uint8")).resize((551, 350), Image.LANCZOS), 60, 70)
+out = np.full_like(g, 255); out[..., 3] = np.clip(g[..., :3].mean(-1) * g[..., 3] / 255 * 1.05, 0, 150)
+print("glass", out[..., 3].max(), out[..., 3].mean()); save("glass", Image.fromarray(out.astype("uint8")).filter(ImageFilter.GaussianBlur(2)).resize((551, 350), Image.LANCZOS), 1, 30)
 save("thumb", L("thumb").crop((932, 1074, 1032, 1196)))
 save("reel", L("pack").resize((400, 400), Image.LANCZOS), 70); save("hub", L("hub").resize((180, 180), Image.LANCZOS), 80)
 p = [L("plug-" + c) for c in ("you", "ink", "wine", "ivory", "teal", "brown")]; w, h = p[0].size; s = Image.new("RGBA", (w * 6, h))
@@ -33,5 +33,11 @@ save("plugs", s, 82); print("plug", w, h, p[0].getbbox())
 for n in ("phones", "phonesright"):
     ph = settle(L(n), rim=170, part=80); save({"phones": "phones", "phonesright": "phones-right"}[n], ph.resize((ph.width // 2, ph.height // 2), Image.LANCZOS), 62)
 c = L("case"); print("case", c.size, c.getbbox()); c = c.resize((820, 158), Image.LANCZOS); save("case", c, 45, 60)
+
+# fibres and worn ink: light specks on a tile that repeats without a seam
+rng = np.random.default_rng(7); T = 128; f = np.fft.fftfreq(T); fx, fy = np.meshgrid(f, f)
+def cloud(size, stretch=1):
+    n = np.fft.ifft2(np.fft.fft2(rng.normal(size=(T, T))) * np.exp(-((fx * stretch) ** 2 + fy ** 2) * size ** 2 * 20)).real; return n / n.std()
+g = np.full((T, T, 4), 255.); g[..., 3] = np.clip(24 + 13 * (cloud(.28) + cloud(.42, 1.8) * .55), 0, 255); save("grain", Image.fromarray(g.astype("uint8")), 1, 45)
 
 b = settle(L("body")).resize((40, 48), Image.LANCZOS); b.save("out/_.png"); subprocess.run(["cwebp", "-quiet", "-q", "30", "-alpha_q", "20", "out/_.png", "-o", "out/blur.webp"], check=True); print("blur", os.path.getsize("out/blur.webp"))

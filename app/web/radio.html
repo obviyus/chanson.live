@@ -28,7 +28,7 @@
     <p class="no-tape">No tape in yet. Request the first song below.</p>
     <article class="tape empty" id="tape" aria-live="polite">
       <i class="stripes" aria-hidden="true"></i>
-      <span class="side" aria-hidden="true">A</span>
+      <span class="side" id="side" aria-hidden="true">A</span>
       <div class="words"><h2 id="title"></h2><p id="artist"></p></div>
       <span class="length" id="length"></span>
       <div class="window" id="window" aria-hidden="true">
@@ -37,6 +37,7 @@
     </article>
     <div class="lid" id="lid" aria-hidden="true"></div>
 
+    <i class="screw" style="--x:141" aria-hidden="true"></i><i class="screw" style="--x:1197" aria-hidden="true"></i>
     <button class="key" id="play" type="button" aria-pressed="false"><span>Play</span></button>
     <button class="key" id="stop" type="button"><span>Stop</span></button>
     <label class="volume" id="volume"><span>Volume</span><i></i><input type="range" min="0" max="1" step="0.02" value="1"></label>
