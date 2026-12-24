@@ -660,7 +660,7 @@ export function wires(desk: Desk) {
     return cushion || band ? { ...at, stick: phones, along, across } : null;
   }
 
-  const controls = "button, input, a, label";
+  const controls = "button, input, a, label, summary, details";
   const grabAt = (event: { clientX: number; clientY: number; target: EventTarget | null }, slop: number) =>
     (event.target as Element).closest?.(controls) ? null : reach(locate(event), slop);
 

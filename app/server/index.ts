@@ -3,11 +3,12 @@ import { ADMIN_TOKEN, PORT, PROVIDER_TOKEN } from "./config";
 import { addToBlacklist, ensureTrack, getBlacklist, getTrack, isBlacklisted, removeFromBlacklist } from "./db";
 import { closeListener, listenerCount, onListenerMessage, openListener, type ListenerData } from "./listeners";
 import { startStream } from "./mediasoup";
-import { adminPage, assets, radioPage } from "./pages";
+import { assets, radioPage } from "./pages";
 import { closeProvider, onProviderMessage, openProvider, providerReady, requestNext, type ProviderData } from "./provider";
 import { cached, listCached } from "./songs";
-import { dropSong, enqueue, nextPacket, nowPlaying, queue, skip } from "./station";
+import { dropSong, enqueue, nextPacket, nowPlaying, queue, removeRequest, reorder, skip } from "./station";
 
+const ok = () => Response.json({ ok: true });
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
 const state = (): State => ({ ...nowPlaying(), queue, listeners: listenerCount(), ready: providerReady() });
 
@@ -36,21 +37,29 @@ async function requestSong(req: Request): Promise<Response> {
   return Response.json({ ok: true, track });
 }
 
-async function blacklistSong(req: Request): Promise<Response> {
-  const id = await videoId(req);
-  if (!id) return fail("That's not a YouTube link or video ID.");
-  addToBlacklist(id);
-  dropSong(id);
-  return Response.json({ ok: true });
+/** Everything the admin's drawers show. */
+function listSongs(): Response {
+  const describe = (source_id: string) => {
+    const { title = source_id, uploader = null } = getTrack(source_id) ?? {};
+    return { source_id, title, uploader };
+  };
+  const banned = getBlacklist();
+  return Response.json({ saved: listCached().map((song) => song.source_id).filter((id) => !banned.includes(id)).map(describe), banned: banned.map(describe) });
 }
 
-function listCache(): Response {
-  const blacklist = new Set(getBlacklist());
-  const items = listCached().map(({ source_id, size_bytes }) => {
-    const { title = "Unknown", uploader = null } = getTrack(source_id) ?? {};
-    return { source_id, size_bytes, title, uploader, blacklisted: blacklist.has(source_id) };
-  });
-  return Response.json({ items });
+async function reorderQueue(req: Request): Promise<Response> {
+  const ids: unknown = await req.json().catch(() => null);
+  if (!Array.isArray(ids) || !ids.every(Number.isInteger)) return fail("That's not an order for the queue.");
+  reorder(ids);
+  return ok();
+}
+
+function ban({ params: { id } }: Bun.BunRequest<"/api/admin/banned/:id">): Response {
+  if (!/^[\w-]{11}$/.test(id)) return fail("That's not a video ID.");
+  addToBlacklist(id);
+  dropSong(id);
+  if (nowPlaying().track?.source_id === id) skip();
+  return ok();
 }
 
 type SocketData = ListenerData | ProviderData;
@@ -73,7 +82,7 @@ const server = Bun.serve<SocketData>({
   port: PORT,
   routes: {
     "/": () => radioPage(state()),
-    "/admin": () => adminPage(),
+    "/admin": () => Response.redirect("/"), // where it used to be
     ...assets,
     "/favicon.ico": assets["/icon.svg"]!,
     "/health": () => new Response("ok"),
@@ -83,19 +92,15 @@ const server = Bun.serve<SocketData>({
       : new Response("Unauthorized", { status: 401 }),
     "/api/state": () => Response.json(state()),
     "/api/queue": { POST: requestSong },
-    "/api/skip": {
-      POST: () => {
-        skip();
-        return Response.json({ ok: true });
-      },
+    "/api/admin": admin(listSongs),
+    "/api/admin/skip": { POST: admin(() => (skip(), ok())) },
+    "/api/admin/queue": { PUT: admin(reorderQueue) },
+    "/api/admin/queue/:id": {
+      DELETE: admin((req: Bun.BunRequest<"/api/admin/queue/:id">) => (removeRequest(Number(req.params.id)), ok())),
     },
-    "/api/admin/cache": admin(listCache),
-    "/api/admin/blacklist": { GET: admin(() => Response.json({ blacklist: getBlacklist() })), POST: admin(blacklistSong) },
-    "/api/admin/blacklist/:id": {
-      DELETE: admin((req: Bun.BunRequest<"/api/admin/blacklist/:id">) => {
-        removeFromBlacklist(req.params.id);
-        return Response.json({ ok: true });
-      }),
+    "/api/admin/banned/:id": {
+      PUT: admin(ban),
+      DELETE: admin((req: Bun.BunRequest<"/api/admin/banned/:id">) => (removeFromBlacklist(req.params.id), ok())),
     },
   },
   fetch: () => new Response("Not Found", { status: 404 }),

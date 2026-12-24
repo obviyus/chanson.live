@@ -1,4 +1,5 @@
 import type { ClientMessage, QueuedTrack, ServerMessage, State, Track } from "../state";
+import { admin } from "./admin";
 import { type Jack, wires } from "./wires";
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -110,8 +111,11 @@ tape.onclick = async () => {
 
 function showQueue(): void {
   const list = $("queue");
+  if (staff.busy()) return;
   const old = new Map([...list.children].map((item) => [(item as HTMLElement).dataset.id, item as HTMLElement]));
-  list.replaceChildren(...state.queue.map((track) => old.get(String(track.queue_id)) ?? spine(track)));
+  const items = state.queue.map((track) => old.get(String(track.queue_id)) ?? spine(track));
+  // Left alone when nothing moved: putting a case back would play its arrival again.
+  if (items.length !== old.size || items.some((item, i) => item !== list.children[i])) list.replaceChildren(...items);
   state.queue.forEach((track, i) => {
     const title = list.children[i]!.querySelector("i")!, length = list.children[i]!.querySelector("span")!;
     title.textContent = track.duration_sec === null ? "Taping off YouTube…" : tidy(track.title);
@@ -125,8 +129,19 @@ function spine(track: QueuedTrack): HTMLElement {
   item.dataset.id = String(track.queue_id);
   item.innerHTML = "<b><i></i></b><span></span>";
   paint(item, track.source_id);
+  staff.equip(item, track);
   return item;
 }
+
+const staff = admin({
+  current: () => state.track,
+  order(ids) {
+    const place = ({ queue_id }: QueuedTrack) => ids.indexOf(queue_id) >>> 0; // unknown ones last
+    state.queue.sort((a, b) => place(a) - place(b));
+    showQueue();
+  },
+  say, clack,
+});
 
 // ---------- counter and reels ----------
 
@@ -373,7 +388,7 @@ if ("mediaSession" in navigator) {
 // Space works like the big key it is, wherever you are except in another control.
 for (const type of ["keydown", "keyup"] as const) {
   addEventListener(type, (event) => {
-    if (event.code !== "Space" || (event.target as Element).closest("input, a, button:not(.key)")) return;
+    if (event.code !== "Space" || (event.target as Element).closest("input, a, summary, button:not(.key)")) return;
     event.preventDefault();
     if (type === "keydown" && !event.repeat) $(playing ? "stop" : "play").click();
   });

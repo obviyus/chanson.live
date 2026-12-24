@@ -208,9 +208,40 @@ h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
 /* The desk goes on under the footer. */
 footer { position: relative; z-index: 6; margin-top: calc(-64px - env(safe-area-inset-bottom)); display: flex; gap: 4px; justify-content: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-footer a { color: inherit; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; opacity: .75; }
-footer a:hover, footer a:focus-visible { opacity: 1; }
-footer svg { width: 22px; height: 22px; fill: currentColor; }
+footer a, footer button { border: 0; padding: 0; background: none; color: inherit; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; opacity: .75; }
+footer a:hover, footer button:hover, footer :focus-visible { opacity: 1; }
+footer svg { width: 22px; height: 22px; fill: currentColor; overflow: visible; }
+#shackle { transform-origin: 17.25px 9px; transition: transform .35s var(--ease); }
+.admin #shackle { transform: scaleX(-1); }
+
+/* ---------- for whoever has the password ---------- */
+:root:not(.admin) .staff { display: none; }
+.keys { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.cap { min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; font-weight: 700; font-size: 15px; background: linear-gradient(#f4f1e9, #dcd7cb); box-shadow: inset 0 1px #fff, 0 3px #a69e8c, 0 5px 9px #6b430070; }
+.cap:active { transform: translateY(2px); box-shadow: inset 0 1px #fff, 0 1px #a69e8c, 0 2px 4px #6b430070; }
+.admin .spine { margin-right: 120px; cursor: grab; }
+.admin .spine b { right: 20%; }
+.spine.held { z-index: 1; scale: 1.03; rotate: -1deg; filter: drop-shadow(3px 9px 7px #6b430080); user-select: none; -webkit-user-select: none; }
+.tools { position: absolute; left: 102.5%; top: 50%; height: 44px; margin-top: -22px; display: flex; }
+.tools button, details li button { flex: none; min-width: 38px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: none; display: grid; place-items: center; }
+.tools .grip { cursor: grab; touch-action: none; }
+.tools button:hover, details li button:hover { background: #17233f1f; }
+.tools svg, details svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.grip svg { stroke-width: 3.5; }
+details { margin-top: 22px; }
+summary { padding: 6px 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; cursor: pointer; }
+summary small { font-size: 14px; font-weight: 400; letter-spacing: 0; }
+details ul { list-style: none; padding: 0; max-height: 336px; overflow-y: auto; overscroll-behavior: contain; }
+details li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-top: 1px solid #17233f2e; }
+details li div { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+details li small { display: block; font-size: 13px; }
+details li button { padding: 0 9px; font-weight: 700; font-size: 14px; }
+#find, #password { width: 100%; height: 44px; margin: 6px 0 10px; padding: 0 12px; border: 0; border-radius: 9px; font-size: 16px; background: var(--paper); box-shadow: inset 0 2px 4px #6b430066; }
+#login { margin: auto; width: min(340px, 100vw - 32px); padding: 22px; border: 0; border-radius: 14px; color: inherit; background: #efeadd; box-shadow: 0 18px 50px #3a200080; }
+#login::backdrop { background: #17233f80; }
+#login label { font-weight: 700; }
+#wrong { font-size: 14px; }
+#wrong:not(:empty) { margin-bottom: 12px; }
 
 @media (min-width: 920px) {
   :root { --u: clamp(.34px, (100svh - 190px) / 1420, .5px); }

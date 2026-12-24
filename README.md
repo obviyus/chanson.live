@@ -44,7 +44,7 @@ At home, keep `bun run provider` running with something that always restarts it,
 | Server | Default | |
 |---|---|---|
 | `PROVIDER_TOKEN` | none | Password the downloader connects with |
-| `ADMIN_TOKEN` | `PROVIDER_TOKEN` | Password for `/admin`, where songs can be blocked |
+| `ADMIN_TOKEN` | `PROVIDER_TOKEN` | Password for the lock icon: skip, reorder, remove and ban songs |
 | `PORT` | `3000` | Web page and API |
 | `MEDIASOUP_ANNOUNCED_IP` | looked up | Public address browsers send to |
 | `MEDIASOUP_LISTEN_IP` | `0.0.0.0` | |
