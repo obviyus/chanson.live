@@ -59,8 +59,9 @@ async function showTrack(): Promise<void> {
     if (shown !== id) return; // changed again meanwhile
   }
   tape.className = `tape${track ? ` ${paint(tape, id)}` : " empty"}${animate ? " insert" : ""}`;
-  if (animate) void pause(track ? 470 : 0).then(async () => {
+  if (animate) void pause(track ? 500 : 0).then(async () => {
     if (shown !== id) return;
+    tape.classList.remove("insert"); // back behind the lid
     lid.classList.remove("open");
     await pause(180);
     clack(0.7);

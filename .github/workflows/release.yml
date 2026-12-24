@@ -17,6 +17,6 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2 # the version in package.json
-      - run: bunx --bun semantic-release@26
+      - run: bunx --bun semantic-release@25
         env:
           GITHUB_TOKEN: ${{ github.token }}
