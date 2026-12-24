@@ -1,135 +1,155 @@
-#!/usr/bin/env bun
+/**
+ * Runs at home, because YouTube blocks most server addresses. It keeps nothing the server
+ * depends on: after any cut it reconnects, and the server says which byte to continue from.
+ */
+import { mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
-import { fetchYouTubeInfo, downloadYouTubeAudio } from "../youtube";
+const { BROADCASTER_URL, PROVIDER_TOKEN } = Bun.env;
+if (!BROADCASTER_URL || !PROVIDER_TOKEN) throw new Error("BROADCASTER_URL and PROVIDER_TOKEN are required");
+const SERVER = `${new URL(BROADCASTER_URL).origin.replace(/^http/, "ws")}/provider`;
+// Always the newest yt-dlp: YouTube changes break old versions.
+const YT_DLP = (Bun.env.YT_DLP ?? "uvx --from yt-dlp[default]@latest yt-dlp").split(" ");
+// One folder per process: a yt-dlp left behind by a killed downloader may still be writing.
+const TEMP = `${tmpdir()}/chanson-provider`;
+const DIR = `${TEMP}/${process.pid}`;
+rmSync(TEMP, { recursive: true, force: true });
 
-const broadcasterUrl = Bun.env.BROADCASTER_URL ?? "";
-const providerToken = Bun.env.PROVIDER_TOKEN ?? "";
-const downloadDir = Bun.env.PROVIDER_DOWNLOAD_DIR ?? "./provider-downloads";
-const audioQuality = Bun.env.AUDIO_QUALITY ?? "5";
-const ytDlpRetries = Number.isFinite(Number(Bun.env.PROVIDER_YTDLP_RETRIES))
-  ? Number(Bun.env.PROVIDER_YTDLP_RETRIES)
-  : 5;
-const ytDlpFragmentRetries = Number.isFinite(Number(Bun.env.PROVIDER_YTDLP_FRAGMENT_RETRIES))
-  ? Number(Bun.env.PROVIDER_YTDLP_FRAGMENT_RETRIES)
-  : 10;
-const ytDlpRetrySleep = Bun.env.PROVIDER_YTDLP_RETRY_SLEEP ?? "1";
+// The first client starts about 4 s sooner but is sometimes refused. Both return the same
+// bytes, so an upload can carry on from one attempt to the next.
+const CLIENTS = ["visionos", "default"];
 
-if (!broadcasterUrl || !providerToken) {
-  console.error("BROADCASTER_URL and PROVIDER_TOKEN are required");
-  process.exit(1);
-}
+interface Info { title: string; uploader: string | null; duration_sec: number | null }
 
-await Bun.$`mkdir -p ${downloadDir}`;
+class Download {
+  path = "";
+  info: Info | null = null;
+  finished = false;
+  error: string | null = null;
+  private proc: ReturnType<typeof this.spawn> | null = null;
+  private cancelled = false;
 
-const baseUrl = new URL(broadcasterUrl);
-const wsUrl = new URL("/provider", baseUrl);
-wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
-wsUrl.searchParams.set("token", providerToken);
-interface RequestTrack {
-  type: "request_track";
-  request_id: string;
-  source_id: string;
-  url: string;
-}
-
-const queue: RequestTrack[] = [];
-let processing = false;
-
-const ws = new WebSocket(wsUrl.toString());
-
-ws.onopen = () => {
-  ws.send(JSON.stringify({ type: "hello", token: providerToken }));
-  console.log("[provider] connected");
-};
-
-ws.onclose = () => {
-  console.log("[provider] disconnected");
-};
-
-ws.onerror = (error) => {
-  console.error("[provider] websocket error", error);
-};
-
-ws.onmessage = (event) => {
-  const message = JSON.parse(event.data as string) as RequestTrack;
-  if (message.type !== "request_track") return;
-  queue.push(message);
-  void runQueue();
-};
-
-async function runQueue(): Promise<void> {
-  if (processing) return;
-  processing = true;
-
-  while (queue.length > 0) {
-    const request = queue.shift();
-    if (!request) continue;
-    await handleRequest(request).catch((error) => {
-      console.error("[provider] request failed", error);
-      ws.send(
-        JSON.stringify({
-          type: "track_error",
-          request_id: request.request_id,
-          source_id: request.source_id,
-          message: error?.message ?? "unknown error",
-        })
-      );
-    });
+  constructor(readonly id: string) {
+    void this.run().catch((error) => { this.error = String(error); }).then(() => { this.finished = true; });
   }
 
-  processing = false;
+  cancel(): void {
+    this.cancelled = true;
+    this.proc?.kill();
+  }
+
+  private spawn(client: string) {
+    return Bun.spawn([
+      ...YT_DLP,
+      "--format", "bestaudio[acodec=opus][ext=webm]",
+      "--match-filter", "live_status=?not_live",
+      "--extractor-args", `youtube:player_client=${client}`,
+      "--js-runtimes", `bun:${process.execPath}`,
+      "--print", "before_dl:%(.{title,uploader,channel,duration})j",
+      "--no-simulate", "--no-playlist", "--no-warnings", "--no-part", "--no-mtime",
+      "--output", this.path,
+      `https://www.youtube.com/watch?v=${this.id}`,
+    ], { stdout: "pipe", stderr: "pipe" });
+  }
+
+  private async run(): Promise<void> {
+    for (const client of CLIENTS) {
+      if (this.cancelled) return;
+      this.path = `${DIR}/${this.id}.${client}.webm`;
+      this.proc = this.spawn(client);
+      const [, stderr] = await Promise.all([this.readInfo(this.proc.stdout), new Response(this.proc.stderr).text()]);
+      const code = await this.proc.exited;
+      const { size } = Bun.file(this.path);
+      console.log(`[provider] ${this.id} ${client}: exit ${code}, ${size} bytes`);
+      if (code === 0) {
+        this.error = size > 0 ? null : "Live videos are not supported";
+        return;
+      }
+      this.error = stderr.trim().split("\n").pop() || `yt-dlp failed (${code})`;
+    }
+  }
+
+  private async readInfo(stdout: ReadableStream<Uint8Array>): Promise<void> {
+    let text = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of stdout) {
+      text += decoder.decode(chunk, { stream: true });
+      if (this.info || !text.includes("\n")) continue;
+      const { title, uploader, channel, duration } = JSON.parse(text.slice(0, text.indexOf("\n")));
+      this.info = { title, uploader: uploader ?? channel ?? null, duration_sec: duration ? Math.round(duration) : null };
+    }
+  }
 }
 
-async function handleRequest(request: RequestTrack): Promise<void> {
-  const info = await fetchYouTubeInfo(request.url);
-  ws.send(
-    JSON.stringify({
-      type: "track_info",
-      request_id: request.request_id,
-      source_id: request.source_id,
-      source_url: info.url,
-      title: info.title,
-      uploader: info.uploader,
-      duration_sec: info.duration_sec,
-    })
-  );
+// Kept until the next song, so a cut never costs a second download.
+let download: Download | null = null;
 
-  const filePath = await downloadYouTubeAudio(info.url, request.source_id, {
-    directory: downloadDir,
-    quality: audioQuality,
-    retry: {
-      attempts: ytDlpRetries,
-      fragments: ytDlpFragmentRetries,
-      sleep: ytDlpRetrySleep,
-    },
+async function upload(socket: WebSocket, id: string, offset: number): Promise<void> {
+  if (download?.id !== id || download.error) {
+    download?.cancel();
+    rmSync(DIR, { recursive: true, force: true });
+    mkdirSync(DIR, { recursive: true });
+    download = new Download(id);
+  }
+  const song = download;
+  const open = () => socket.readyState === WebSocket.OPEN;
+  let sent = offset;
+  let described = false;
+
+  while (open()) {
+    if (song.info && !described) {
+      described = true;
+      socket.send(JSON.stringify({ type: "info", ...song.info }));
+    }
+    const finished = song.finished; // read before the file, so its last bytes are never missed
+    const chunk = await Bun.file(song.path).slice(sent, sent + 16384).bytes().catch(() => new Uint8Array());
+    if (!open()) return;
+    if (chunk.length > 0) {
+      socket.send(chunk);
+      sent += chunk.length;
+      while (open() && socket.bufferedAmount > 262144) await Bun.sleep(5);
+    } else if (finished) {
+      socket.send(JSON.stringify(song.error ? { type: "error", message: song.error } : { type: "done", size: sent }));
+      return;
+    } else await Bun.sleep(20);
+  }
+}
+
+function connect(attempt = 0): void {
+  const socket = new WebSocket(SERVER, { headers: { Authorization: `Bearer ${PROVIDER_TOKEN}` } });
+  let seen = Date.now();
+  let over = false;
+
+  const retry = (reason: string) => {
+    if (over) return;
+    over = true;
+    clearInterval(watchdog);
+    socket.terminate();
+    const wait = Math.min(15_000, 250 * 2 ** attempt) * (0.5 + Math.random() / 2);
+    console.log(`[provider] ${reason}; reconnecting in ${Math.round(wait)} ms`);
+    setTimeout(() => connect(attempt + 1), wait);
+  };
+  // A pulled cable closes nothing, so silence counts as a cut too. The server pings every 2 s.
+  const watchdog = setInterval(() => {
+    if (Date.now() - seen > 8000) retry("no word from the server");
+  }, 1000);
+
+  socket.onopen = () => console.log("[provider] connected");
+  socket.onclose = ({ code }) => retry(`connection closed (${code})`);
+  socket.onerror = () => retry("connection failed");
+  socket.onmessage = ({ data }) => {
+    seen = Date.now();
+    attempt = 0;
+    const message = JSON.parse(data as string) as { type: "ping" } | { type: "need"; id: string; offset: number };
+    if (message.type === "ping") socket.send('{"type":"pong"}');
+    else void upload(socket, message.id, message.offset);
+  };
+}
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    download?.cancel();
+    process.exit(0);
   });
-
-  console.log(`[provider] uploading ${request.source_id}.mp3`);
-  await uploadFileOverWebSocket(request.source_id, filePath);
-  console.log(`[provider] upload ok ${request.source_id}.mp3`);
-
-  ws.send(
-    JSON.stringify({
-      type: "track_uploaded",
-      request_id: request.request_id,
-      source_id: request.source_id,
-    })
-  );
-
-  await Bun.file(filePath).delete();
 }
-
-async function uploadFileOverWebSocket(sourceId: string, filePath: string): Promise<void> {
-  ws.send(JSON.stringify({ type: "upload_start", source_id: sourceId }));
-
-  const stream = Bun.file(filePath).stream();
-  const reader = stream.getReader();
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (value) ws.send(value);
-  }
-
-  ws.send(JSON.stringify({ type: "upload_end", source_id: sourceId }));
-}
+connect();

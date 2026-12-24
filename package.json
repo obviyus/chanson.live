@@ -5,16 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "bun --watch app/server/index.ts",
-    "start": "NODE_ENV=production bun run app/server/index.ts",
-    "test:e2e": "bun run app/server/test-e2e.ts",
-    "provider": "bun run app/provider/index.ts"
+    "start": "NODE_ENV=production bun app/server/index.ts",
+    "provider": "bun app/provider/index.ts",
+    "test": "bun test app/tests && tsc --noEmit"
   },
   "dependencies": {
-    "mediasoup": "^3.14.16",
-    "mediasoup-client": "^3.7.17"
+    "mediasoup": "^3.19.14"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "^5.7.2"
-  }
+  },
+  "trustedDependencies": ["mediasoup"]
 }

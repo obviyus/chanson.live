@@ -849,8 +849,7 @@ export const APP_PAGE_HTML = `<!DOCTYPE html>
     let consumer = null;
     let pendingDtlsCallback = null;
     let iceServers = [];
-    let providerMode = 'local';
-    let providerReady = true;
+    let providerReady = false;
 
     // Audio visualization state
     let audioContext = null;
@@ -1024,11 +1023,8 @@ export const APP_PAGE_HTML = `<!DOCTYPE html>
         if (!res.ok) return;
         const config = await res.json();
         iceServers = config.ice_servers ?? [];
-        if (config.provider) {
-          providerMode = config.provider.mode ?? 'local';
-          providerReady = Boolean(config.provider.ready);
-          updateProviderUI();
-        }
+        providerReady = config.provider.ready;
+        updateProviderUI();
       } catch {
         // ignore
       }
@@ -1052,15 +1048,9 @@ export const APP_PAGE_HTML = `<!DOCTYPE html>
     }
 
     function updateProviderUI() {
-      if (providerMode === 'external') {
-        providerStatusEl.textContent = providerReady ? 'Provider: ready' : 'Provider: offline';
-        queueInput.disabled = !providerReady;
-        queueButton.disabled = !providerReady;
-      } else {
-        providerStatusEl.textContent = 'Provider: local';
-        queueInput.disabled = false;
-        queueButton.disabled = false;
-      }
+      providerStatusEl.textContent = providerReady ? 'Provider: ready' : 'Provider: offline';
+      queueInput.disabled = !providerReady;
+      queueButton.disabled = !providerReady;
     }
 
     function updateListenerCount(count) {
@@ -1145,16 +1135,6 @@ export const APP_PAGE_HTML = `<!DOCTYPE html>
               pendingDtlsCallback = null;
             }
             break;
-          case 'producer_started':
-            if (transport && device) {
-              ws.send(JSON.stringify({ type: 'consume', rtpCapabilities: device.rtpCapabilities }));
-            }
-            break;
-          case 'producer_closed':
-            audioEl.srcObject = null;
-            stopVisualization();
-            playerTextEl.textContent = 'Stream ended';
-            break;
           case 'consumed': {
             consumer = await transport.consume({
               id: msg.params.id,
@@ -1195,8 +1175,7 @@ export const APP_PAGE_HTML = `<!DOCTYPE html>
             writeLog(msg.message, true);
             break;
           case 'provider_status':
-            providerMode = msg.mode ?? 'local';
-            providerReady = Boolean(msg.ready);
+            providerReady = msg.ready;
             updateProviderUI();
             break;
         }

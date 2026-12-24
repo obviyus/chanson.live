@@ -1,8 +1,5 @@
-*.git
-**/node_modules/
-**/.venv/
-data/
-downloads/
-dist/
-.git/
-provider-downloads/
+.git
+.env
+node_modules
+data
+downloads

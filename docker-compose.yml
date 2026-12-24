@@ -1,34 +1,9 @@
 services:
   chanson:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    network_mode: host
-    environment:
-      NODE_ENV: "production"
-      PORT: "3000"
-      MEDIASOUP_ANNOUNCED_IP: ""
-      MEDIASOUP_LISTEN_IP: "0.0.0.0"
-      RTC_MIN_PORT: "10000"
-      RTC_MAX_PORT: "20000"
-      STUN_URLS: "stun:stun.l.google.com:19302"
-      PROVIDER_MODE: "local"
-      PROVIDER_TOKEN: ""
-      ADMIN_TOKEN: ""
-      AUDIO_QUALITY: "5"
-      CACHE_MAX_BYTES: "5368709120"
+    build: .
+    network_mode: host # WebRTC needs its UDP ports
+    env_file: .env
     volumes:
       - ./data:/app/data
       - ./downloads:/app/downloads
-
-  provider:
-    build:
-      context: .
-      dockerfile: Dockerfile.provider
-    environment:
-      BROADCASTER_URL: "https://your-vps-domain"
-      PROVIDER_TOKEN: ""
-      PROVIDER_DOWNLOAD_DIR: "/provider-downloads"
-      AUDIO_QUALITY: "5"
-    volumes:
-      - ./provider-downloads:/provider-downloads
+    restart: unless-stopped
