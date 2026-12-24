@@ -4,7 +4,7 @@ import { ADMIN_TOKEN, PORT, PROVIDER_TOKEN } from "./config";
 import { addToBlacklist, ensureTrack, getBlacklist, getTrack, isBlacklisted, removeFromBlacklist } from "./db";
 import { closeListener, listenerCount, onListenerMessage, openListener, type ListenerData } from "./listeners";
 import { startStream } from "./mediasoup";
-import { adminPage, asset, radioPage } from "./pages";
+import { adminPage, assets, radioPage } from "./pages";
 import { closeProvider, onProviderMessage, openProvider, providerReady, requestNext, type ProviderData } from "./provider";
 import { cached, listCached } from "./songs";
 import { dropSong, enqueue, nextPacket, nowPlaying, queue, skip } from "./station";
@@ -80,11 +80,8 @@ const server = Bun.serve<SocketData>({
   routes: {
     "/": () => radioPage(state()),
     "/admin": () => adminPage(),
-    "/tape.woff2": asset("tape.woff2"),
-    "/metal.woff2": asset("metal.woff2"),
-    "/icon.svg": asset("icon.svg"),
-    "/favicon.ico": asset("icon.svg"),
-    "/share.png": asset("share.png"),
+    ...assets,
+    "/favicon.ico": assets["/icon.svg"]!,
     "/health": () => new Response("ok"),
     "/ws": (req: Request, server: Bun.Server<SocketData>) => upgrade(req, server, { role: "listener", playing: false }),
     "/provider": (req: Request, server: Bun.Server<SocketData>) => hasToken(req, PROVIDER_TOKEN)

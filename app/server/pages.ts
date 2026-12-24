@@ -3,14 +3,15 @@ import type { State } from "../state";
 const web = (name: string) => new URL(`../web/${name}`, import.meta.url).pathname;
 
 /** Addresses change with the content, so browsers can keep the files forever. */
-const versions = await Promise.all(["tape.woff2", "metal.woff2", "icon.svg", "share.png"].map(async (name) =>
+const files = [...new Bun.Glob("*.{woff2,webp,svg,jpg}").scanSync(web(""))];
+const versions = await Promise.all(files.map(async (name) =>
   [`/${name}`, `/${name}?${Bun.hash(await Bun.file(web(name)).bytes()).toString(36)}`] as const));
 const versioned = (html: string) => versions.reduce((text, [from, to]) => text.replaceAll(from, to), html);
 
 /** Styles and script go inside the page, so one request is enough to use it. */
 async function build(name: "radio" | "admin") {
   const { outputs } = await Bun.build({
-    entrypoints: [web(`${name}.css`), web(`${name}.ts`)], minify: true, external: ["*.woff2"],
+    entrypoints: [web(`${name}.css`), web(`${name}.ts`)], minify: true, external: ["*.woff2", "*.webp"],
   });
   const text = async (type: string) => (await outputs.find((output) => output.type.startsWith(type))!.text()).trim();
   const [css, js, html] = await Promise.all([text("text/css"), text("text/javascript"), Bun.file(web(`${name}.html`)).text()]);
@@ -41,5 +42,6 @@ export function radioPage(state: State): Response {
 
 export const adminPage = () => new Response(admin.page, { headers: admin.headers });
 
-export const asset = (name: string) => () =>
+const asset = (name: string) => () =>
   new Response(Bun.file(web(name)), { headers: { "Cache-Control": "public, max-age=31536000, immutable" } });
+export const assets = Object.fromEntries(files.map((name) => [`/${name}`, asset(name)]));

@@ -197,6 +197,11 @@ test("the page carries the current song, safely", async () => {
   const json = html.match(/id="state">(.*?)<\/script>/)![1]!;
   expect(Object.keys(JSON.parse(json)).sort()).toEqual(["elapsed", "listeners", "queue", "ready", "track"]);
   expect(html).not.toContain("<!-- ");
+  // Every picture and font it asks for is there, under an address that can be kept forever.
+  const files = new Set(html.match(/\/[\w-]+\.(webp|woff2|svg)\?\w+/g));
+  expect(files.size).toBeGreaterThan(15);
+  for (const file of files) expect([file, (await fetch(base + file)).status]).toEqual([file, 200]);
+  expect(html).not.toMatch(/\/[\w-]+\.(webp|woff2)["')]/);
 });
 
 test("a blocked song leaves the queue and cannot be requested", async () => {

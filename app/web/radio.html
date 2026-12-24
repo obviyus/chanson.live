@@ -8,77 +8,65 @@
 <meta name="theme-color" content="#f3b23a">
 <meta property="og:title" content="chanson.live">
 <meta property="og:description" content="Everyone hears the same song at the same moment.">
-<meta property="og:image" content="https://radio.superserio.us/share.png">
+<meta property="og:image" content="https://radio.superserio.us/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/body.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="preload" href="/tape.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/metal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- style -->
 </head>
 <body>
-<main>
-  <section class="player" aria-label="Player">
-    <div class="jacks">
-      <p id="listeners" role="status"></p>
-      <div id="cords" aria-hidden="true"></div>
-    </div>
+<main id="desk">
+  <section class="player" id="player" aria-label="Player">
+    <h1>chanson</h1>
+    <p class="slip" id="slip"><span id="reply" role="status"></span></p>
+    <div class="body"></div>
+    <div class="meter" id="meter" aria-hidden="true"></div>
+    <div class="counter" id="counter" aria-hidden="true"></div>
 
-    <div class="deck">
-      <div class="plate">
-        <h1>chanson</h1><span class="stereo" aria-hidden="true">STEREO</span>
-        <div class="meter" id="meter" aria-hidden="true"><i></i></div>
-        <div class="counter" id="counter" aria-hidden="true"></div>
+    <p class="no-tape">No tape in yet. Request the first song below.</p>
+    <article class="tape empty" id="tape" aria-live="polite">
+      <i class="stripes" aria-hidden="true"></i>
+      <span class="side" aria-hidden="true">A</span>
+      <div class="words"><h2 id="title"></h2><p id="artist"></p></div>
+      <span class="length" id="length"></span>
+      <div class="window" id="window" aria-hidden="true">
+        <b class="pack" id="supply"></b><b class="pack" id="takeup"></b><b class="hub"></b><b class="hub"></b>
       </div>
+    </article>
+    <div class="lid" id="lid" aria-hidden="true"></div>
 
-      <div class="lid">
-        <div class="bay">
-          <p class="no-tape">No tape in yet. Request the first song below.</p>
-          <article class="tape empty" id="tape" aria-live="polite">
-            <div class="paper">
-              <span class="side" aria-hidden="true">A</span>
-              <h2 id="title"></h2>
-              <p id="artist"></p>
-              <span class="length" id="length"></span>
-            </div>
-            <div class="window" aria-hidden="true">
-              <b class="pack" id="supply"></b><b class="pack" id="takeup"></b>
-              <svg class="hub" viewBox="-20 -20 40 40"><use href="#hub"/></svg>
-              <svg class="hub" viewBox="-20 -20 40 40"><use href="#hub"/></svg>
-            </div>
-            <div class="foot" aria-hidden="true"></div>
-          </article>
-          <div class="glass" aria-hidden="true"></div>
-        </div>
-      </div>
+    <button class="key" id="play" type="button" aria-pressed="false"><span>Play</span></button>
+    <button class="key" id="stop" type="button"><span>Stop</span></button>
+    <label class="volume" id="volume"><span>Volume</span><i></i><input type="range" min="0" max="1" step="0.02" value="1"></label>
 
-      <div class="keys">
-        <button class="key" id="play" type="button" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>Play</button>
-        <button class="key" id="stop" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg>Stop</button>
-        <label class="volume" id="volume">Volume<input type="range" min="0" max="1" step="0.02" value="1"></label>
-      </div>
-
-      <form class="hotline" id="hotline">
-        <label for="link">Hotline</label>
-        <input id="link" name="url" placeholder="Paste a YouTube link" required autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="send">
-        <button type="submit">Request</button>
-        <p id="reply" role="status">Requests play in the order they come in.</p>
-      </form>
-    </div>
+    <form id="hotline">
+      <label for="link">Hotline</label>
+      <input id="link" name="url" placeholder="Paste a YouTube link" required autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="send">
+      <button type="submit">Request</button>
+    </form>
   </section>
 
   <section class="shelf">
+    <div class="rest" id="rest"></div>
     <p class="lede">Same song,<br>same moment.</p>
     <h2>Up next</h2>
     <ol id="queue"></ol>
     <p class="empty">No requests waiting. Old favourites play until someone calls the hotline.</p>
   </section>
+
+  <picture>
+    <source media="(max-width: 919px)" data-src="/phones-right.webp">
+    <img id="phones" data-src="/phones.webp" width="1382" height="1248" alt="" draggable="false">
+  </picture>
+  <p id="note"><span id="listeners" role="status"></span></p>
+  <canvas id="wires" aria-hidden="true"></canvas>
 </main>
 <footer><a href="https://github.com/obviyus/chanson.live">Source on GitHub</a><a href="/admin">Admin</a></footer>
 
 <audio id="audio" playsinline></audio>
-<svg hidden><g id="hub"><circle r="19" fill="#f4f1ea"/><circle r="12.5" fill="#20232b"/><g fill="#f4f1ea"><path id="tooth" d="M-1.9-13h3.8v6h-3.8z"/><use href="#tooth" transform="rotate(60)"/><use href="#tooth" transform="rotate(120)"/><use href="#tooth" transform="rotate(180)"/><use href="#tooth" transform="rotate(240)"/><use href="#tooth" transform="rotate(300)"/></g></g></svg>
+<img id="plugs" data-src="/plugs.webp" alt="" hidden>
 <script type="application/json" id="state"><!-- state --></script>
 <!-- script -->
 </body>

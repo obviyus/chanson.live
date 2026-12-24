@@ -1,8 +1,9 @@
 import type { ClientMessage, QueuedTrack, ServerMessage, State, Track } from "../state";
+import { wires } from "./wires";
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 const audio = $<HTMLAudioElement>("audio");
-const play = $("play"), tape = $("tape"), link = $<HTMLInputElement>("link"), reply = $("reply");
+const play = $("play"), tape = $("tape"), lid = $("lid"), link = $<HTMLInputElement>("link"), reply = $("reply");
 
 const state: State = JSON.parse($("state").textContent!);
 let startedAt = 0; // when the current song began, on this page's clock
@@ -12,13 +13,16 @@ let playing = false;
 
 /** Shell, first stripe, second stripe. A song always gets the same tape. */
 const TAPES = [
-  ["#2b2e36", "#d8412f", "#f08a24"], ["#d9d4c7", "#1f7a78", "#e3b34c"], ["#4a3a30", "#b4502a", "#e9b872"],
-  ["#2b2e36", "#4c7d3b", "#f0c93a"], ["#d9d4c7", "#223a70", "#d8412f"], ["#39414f", "#8c2f45", "#e58aa0"],
+  ["coal", "#d8412f", "#f08a24"], ["cream", "#1f7a78", "#e3b34c"], ["brown", "#b4502a", "#e9b872"],
+  ["coal", "#4c7d3b", "#e8b92a"], ["cream", "#223a70", "#d8412f"], ["slate", "#8c2f45", "#e58aa0"],
 ] as const;
 
-function paint(element: HTMLElement, id: string): void {
+function paint(element: HTMLElement, id: string): string {
   const sum = [...id].reduce((total, letter) => total * 31 + letter.charCodeAt(0) >>> 0, 7);
-  TAPES[sum % TAPES.length]!.forEach((color, i) => element.style.setProperty(["--shell", "--one", "--two"][i]!, color));
+  const [shell, one, two] = TAPES[sum % TAPES.length]!;
+  element.style.setProperty("--one", one);
+  element.style.setProperty("--two", two);
+  return shell;
 }
 
 /** What someone would write on a tape: no "(Official Video) [4K Remaster]". */
@@ -34,6 +38,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let shown: string | null = null;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function showTrack(): Promise<void> {
   const { track } = state;
@@ -42,15 +47,24 @@ async function showTrack(): Promise<void> {
   const swap = shown !== null && shown !== id;
   const animate = swap && !still.matches && !document.hidden;
   shown = id;
-  if (animate && !tape.classList.contains("empty")) {
-    tape.className = "tape eject";
-    await new Promise((resolve) => setTimeout(resolve, 330));
+  if (animate) {
+    lid.classList.add("open");
+    clack(0.4);
+    await pause(240);
+    if (!tape.classList.contains("empty")) {
+      tape.classList.add("eject");
+      await pause(420);
+    }
     if (shown !== id) return; // changed again meanwhile
   }
-  tape.className = `tape${track ? "" : " empty"}${animate ? " insert" : ""}`;
-  if (animate && track && playing) setTimeout(() => clack(0.5), 330);
+  tape.className = `tape${track ? ` ${paint(tape, id)}` : " empty"}${animate ? " insert" : ""}`;
+  if (animate) void pause(track ? 470 : 0).then(async () => {
+    if (shown !== id) return;
+    lid.classList.remove("open");
+    await pause(180);
+    clack(0.7);
+  });
   if (track) {
-    paint(tape, id);
     const { song, artist } = label(track);
     $("title").textContent = song;
     $("title").className = song.length < 17 ? "short" : "";
@@ -70,7 +84,7 @@ function showQueue(): void {
   const old = new Map([...list.children].map((item) => [(item as HTMLElement).dataset.id, item as HTMLElement]));
   list.replaceChildren(...state.queue.map((track) => old.get(String(track.queue_id)) ?? spine(track)));
   state.queue.forEach((track, i) => {
-    const [title, length] = list.children[i]!.children as unknown as [HTMLElement, HTMLElement];
+    const title = list.children[i]!.querySelector("i")!, length = list.children[i]!.querySelector("span")!;
     title.textContent = track.duration_sec === null ? "Fetching from YouTube…" : tidy(track.title);
     length.textContent = track.duration_sec === null ? "" : clock(track.duration_sec);
   });
@@ -80,7 +94,7 @@ function spine(track: QueuedTrack): HTMLElement {
   const item = document.createElement("li");
   item.className = "spine";
   item.dataset.id = String(track.queue_id);
-  item.append(document.createElement("b"), document.createElement("span"));
+  item.innerHTML = "<b><i></i></b><span></span>";
   paint(item, track.source_id);
   return item;
 }
@@ -91,6 +105,20 @@ const [supply, takeup] = [$("supply"), $("takeup")];
 const hubs = [...document.querySelectorAll(".hub")].map((hub) =>
   hub.animate([{ rotate: "0deg" }, { rotate: "-360deg" }], { duration: 1000, iterations: Infinity }));
 hubs.forEach((hub) => hub.pause());
+// The reels turn under a finger too.
+let turning: { x: number; id: number } | undefined;
+$("window").onpointerdown = ({ clientX, pointerId }) => {
+  turning = { x: clientX, id: pointerId };
+  $("window").setPointerCapture(pointerId);
+};
+$("window").onpointermove = ({ clientX, pointerId }) => {
+  if (turning?.id !== pointerId) return;
+  const moved = clientX - turning.x;
+  hubs.forEach((hub, i) => (hub.currentTime = Math.max(0, Number(hub.currentTime) + 1e6 - moved * 9 * speeds[i]!) % 1000));
+  if (Math.floor(clientX / 14) !== Math.floor(turning.x / 14)) clack(0.18, 2.4);
+  turning.x = clientX;
+};
+$("window").onpointerup = $("window").onpointercancel = () => (turning = undefined);
 let speeds = [1, 1];
 
 function showProgress(): void {
@@ -141,38 +169,42 @@ function spin(on: boolean): void {
   requestAnimationFrame(ramp);
 }
 
-// ---------- headphone cords ----------
+// ---------- listeners and their wires ----------
 
-const CORDS = ["#17233f", "#8c2f45", "#f7f3e8", "#1f7a78", "#4a3a30"];
+const player = $("player");
+let protest = "";
+
+const cords = wires({
+  canvas: $<HTMLCanvasElement>("wires"), headphones: $("phones"), note: $("note"), plugs: $<HTMLImageElement>("plugs"),
+  layout() {
+    const desk = $("desk").getBoundingClientRect(), box = player.getBoundingClientRect(), rest = $("rest").getBoundingClientRect(), unit = box.width / 1498;
+    const [left, top] = [box.left - desk.left, box.top - desk.top];
+    return {
+      jacks: Array.from({ length: 6 }, (_, i) => ({ x: left + (672 + i * 97.9) * unit, y: top + 102 * unit })),
+      cm: 96 * unit,
+      phones: { x: rest.left - desk.left, y: rest.top - desk.top, width: rest.width },
+      home: rest.left > box.left + box.width / 2 ? 5 : 0,
+    };
+  },
+  onPlug: (inserted) => press(inserted),
+  onYank() {
+    protest = ["Hey! Someone was listening.", "Rude. Their wire, their music.", "They'll plug that back in."][Math.floor(Math.random() * 3)]!;
+    showListeners();
+    setTimeout(() => { protest = ""; showListeners(); }, 2600);
+  },
+  onClick: (strength) => clack(strength, 1.5),
+});
 
 function showListeners(): void {
   const { listeners } = state;
   const others = Math.max(0, listeners - (playing ? 1 : 0));
   const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
-  $("listeners").textContent = attempt > 0 && !connected() ? "Lost the signal. Reconnecting…"
+  $("listeners").textContent = protest
+    || (attempt > 0 && !connected() ? "Lost the signal. Reconnecting…"
     : playing && !connected() ? "Tuning in…"
-    : !playing ? (listeners ? `${people(listeners)} listening` : "Nobody's plugged in yet")
-    : others > 0 ? `You and ${people(others)} listening` : "Just you, for now";
-
-  const cords = $("cords");
-  const live = [...cords.children].filter((cord) => !cord.classList.contains("out"));
-  const wanted = [...Array(Math.min(others, playing ? 5 : 6)).keys()].map(String);
-  if (playing) wanted.push("you");
-  for (const cord of live) {
-    if (wanted.includes((cord as SVGElement).dataset.who!)) continue;
-    cord.classList.add("out");
-    setTimeout(() => cord.remove(), still.matches ? 0 : 300);
-  }
-  for (const who of wanted) {
-    if (live.some((cord) => (cord as SVGElement).dataset.who === who)) continue;
-    cords.insertAdjacentHTML(who === "you" ? "beforeend" : "afterbegin", cord(who));
-  }
-}
-
-function cord(who: string): string {
-  const color = who === "you" ? "#f0591d" : CORDS[Number(who) % CORDS.length]!;
-  const lean = who === "you" ? 30 : [-26, 18, -40, 8, -14, 24][Number(who)]!;
-  return `<svg class="cord" data-who="${who}" viewBox="0 0 22 112"><path d="M11 66C11 30 ${11 + lean} 20 ${11 + lean} -60" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/><path d="M8 96h6v16H8z" fill="#c9a24a"/><rect x="3" y="58" width="16" height="40" rx="4" fill="${color}"/><path d="M3 88h16M3 83h16" stroke="#0003" stroke-width="2"/></svg>`;
+    : !playing ? (listeners ? `${people(listeners)} listening. Plug in!` : "Nobody's plugged in yet")
+    : others > 0 ? `You and ${people(others)} listening` : "Just you, for now");
+  cords.others(others);
 }
 
 // ---------- sound of the keys ----------
@@ -183,14 +215,14 @@ const warmUp = () => void (context ??= new AudioContext());
 addEventListener("pointermove", ({ pointerType }) => pointerType === "mouse" && warmUp(), { once: true });
 audio.addEventListener("playing", warmUp, { once: true });
 
-function clack(strength = 1): void {
+function clack(strength = 1, pitch = 1): void {
   navigator.vibrate?.(8);
   if (!context) return;
   void context.resume();
   const length = context.sampleRate * 0.045;
   const buffer = context.createBuffer(1, length, context.sampleRate);
   const samples = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length / 9)) + Math.sin(i / 38) * Math.exp(-i / (length / 5)) * 0.6;
+  for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length / 9)) + Math.sin((i * pitch) / 38) * Math.exp(-i / (length / 5)) * 0.6;
   const source = new AudioBufferSourceNode(context, { buffer });
   source.connect(new GainNode(context, { gain: 0.16 * strength })).connect(context.destination);
   source.start();
@@ -202,7 +234,7 @@ let socket: WebSocket;
 let peer: RTCPeerConnection | undefined;
 let attempt = 0;
 let retry: ReturnType<typeof setTimeout> | undefined;
-const stream = new MediaStream();
+let stream = new MediaStream();
 
 const connected = () => peer?.connectionState === "connected";
 const send = (message: ClientMessage) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message));
@@ -229,8 +261,8 @@ async function answer(sdp: string): Promise<void> {
   peer?.close();
   const pc = (peer = new RTCPeerConnection());
   pc.ontrack = ({ track }) => {
-    stream.getTracks().forEach((old) => stream.removeTrack(old));
-    stream.addTrack(track);
+    // Always a new stream: Chrome can miss a track that joins one it is already waiting on.
+    stream = new MediaStream([track]);
     if (playing) start();
   };
   pc.onconnectionstatechange = () => {
@@ -253,7 +285,7 @@ addEventListener("online", () => socket.readyState === WebSocket.CLOSED && conne
 // ---------- controls ----------
 
 const start = () => {
-  audio.srcObject ??= stream; // not sooner: a silent stream keeps the page "loading"
+  if (audio.srcObject !== stream) audio.srcObject = stream; // not sooner: a silent stream keeps the page "loading"
   return audio.play().catch((error: DOMException) => error.name === "NotAllowedError" && press(false));
 };
 
@@ -261,8 +293,10 @@ function press(on: boolean): void {
   if (on === playing) return;
   playing = on;
   send({ play: on });
-  if (on) void start();
-  else audio.pause();
+  if (on) {
+    void start();
+    cords.plugIn();
+  } else audio.pause();
   state.listeners = Math.max(0, state.listeners + (on ? 1 : -1)); // the server confirms in a moment
   showStatus();
 }
@@ -293,22 +327,34 @@ for (const type of ["keydown", "keyup"] as const) {
 
 const volume = $("volume").querySelector("input")!;
 audio.volume = 0.5;
-if (audio.volume === 0.5) {
-  volume.value = localStorage.getItem("volume") ?? "1";
-  audio.volume = Number(volume.value);
-  volume.oninput = () => {
-    audio.volume = Number(volume.value);
-    localStorage.setItem("volume", volume.value);
-  };
-} else $("volume").hidden = true; // iPhones only allow their own buttons
+const adjustable = audio.volume === 0.5; // iPhones only allow their own buttons, and mute
+volume.value = (adjustable && localStorage.getItem("volume")) || "1";
+const setVolume = () => {
+  const level = Number(volume.value);
+  $("volume").style.setProperty("--at", volume.value);
+  audio.muted = level === 0;
+  if (adjustable) audio.volume = level;
+};
+setVolume();
+volume.oninput = () => {
+  setVolume();
+  if (adjustable) localStorage.setItem("volume", volume.value);
+  else say(audio.muted ? "Muted." : "Use your phone's own buttons for volume. All the way left mutes.");
+};
 
 const meter = $("meter");
-let lit = 0;
+let lit = 0, usualLevel = 0, lastBeat = 0;
 setInterval(async () => {
   let level = 0;
   if (playing && !document.hidden) {
     connected() && (await peer!.getStats()).forEach((stat) => (level ||= stat.type === "inbound-rtp" ? stat.audioLevel : 0));
   }
+  // A jump in loudness is a beat, and runs down the wires.
+  if (level > usualLevel * 1.12 && level > 0.01 && performance.now() - lastBeat > 280) {
+    lastBeat = performance.now();
+    cords.beat();
+  }
+  usualLevel += (level - usualLevel) * 0.25;
   // Seven lamps, 4 dB apart, lit up to the loudest and falling one at a time.
   const loud = level > 0 ? Math.min(7, Math.max(0, Math.round(7.5 + 5 * Math.log10(level)))) : 0;
   if (loud === lit) return;
@@ -320,14 +366,14 @@ setInterval(() => document.hidden || showProgress(), 1000);
 // ---------- hotline ----------
 
 const requested = new Set<string>();
-const open = reply.textContent!;
-let usual = open;
+let usual = "";
 let quiet: ReturnType<typeof setTimeout> | undefined;
 
 function say(text: string): void {
-  reply.textContent = text;
+  if (text) reply.textContent = text;
+  $("slip").classList.toggle("out", text !== "");
   clearTimeout(quiet);
-  quiet = setTimeout(() => (reply.textContent = usual), 8000);
+  if (text && text !== usual) quiet = setTimeout(() => say(usual), 8000);
 }
 
 $<HTMLFormElement>("hotline").onsubmit = async (event) => {
@@ -350,7 +396,7 @@ $<HTMLFormElement>("hotline").onsubmit = async (event) => {
 function showReady(): void {
   link.disabled = !state.ready;
   link.placeholder = state.ready ? "Paste a YouTube link" : "Closed right now";
-  reply.textContent = usual = state.ready ? open : "New songs can't be fetched at the moment. The radio plays on.";
+  say(usual = state.ready ? "" : "New songs can't be fetched at the moment. The radio plays on.");
   $("hotline").querySelector("button")!.disabled = !state.ready;
 }
 
@@ -361,6 +407,16 @@ function update(changes: Partial<State>): void {
   if (changes.listeners !== undefined) showListeners();
   if (changes.ready !== undefined) showReady();
 }
+
+const picture = new Image();
+const details = () => {
+  player.classList.add("details");
+  // In page order, so the phone's own picture is known before the usual one is asked for.
+  for (const image of document.querySelectorAll<HTMLElement>("[data-src]")) image.setAttribute(image.matches("source") ? "srcset" : "src", image.dataset.src!);
+};
+picture.onload = () => { player.classList.add("ready"); details(); };
+picture.onerror = details;
+picture.src = getComputedStyle(document.querySelector(".body")!).backgroundImage.match(/url\("?([^")]+)/)![1]!;
 
 update({ ...state });
 connect();
