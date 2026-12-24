@@ -24,9 +24,9 @@ function admin<R extends Request>(handler: (req: R) => Response | Promise<Respon
 async function requestSong(req: Request): Promise<Response> {
   const { url, requested_by } = await readJson(req);
   const video = normalizeYouTubeUrl(url ?? "");
-  if (!video) return fail("Invalid YouTube URL");
-  if (isBlacklisted(video.id)) return fail("This track is blacklisted");
-  if (!cached.has(video.id) && !providerReady()) return fail("Audio provider offline");
+  if (!video) return fail("That's not a YouTube video link. Paste a link to a video and try again.");
+  if (isBlacklisted(video.id)) return fail("That song's banned from this station. Try requesting something else.");
+  if (!cached.has(video.id) && !providerReady()) return fail("Can't fetch new songs right now. Request one played before, or try again later.");
   const track = ensureTrack(video.id, video.url);
   enqueue(track, requested_by ?? null);
   requestNext();
@@ -36,7 +36,7 @@ async function requestSong(req: Request): Promise<Response> {
 async function blacklistSong(req: Request): Promise<Response> {
   const { url, source_id, reason } = await readJson(req);
   const video = normalizeYouTubeUrl(url?.trim() || source_id || "");
-  if (!video) return fail("Invalid YouTube URL");
+  if (!video) return fail("That's not a YouTube link or video ID.");
   const entry = addToBlacklist(video.id, url ? video.url : null, reason?.trim() || null);
   dropSong(video.id);
   return Response.json({ ok: true, entry });

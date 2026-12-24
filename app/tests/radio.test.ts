@@ -129,7 +129,7 @@ test("cached songs play when nothing is requested, and old MP3s are ignored", as
 });
 
 test("new songs are refused while the downloader is away, cached ones are not", async () => {
-  expect(await (await request("first")).json()).toEqual({ error: "Audio provider offline" });
+  expect(await (await request("first")).json()).toEqual({ error: "Can't fetch new songs right now. Request one played before, or try again later." });
   expect((await request("filler")).ok).toBe(true);
   await until("queue drained", async () => (await waiting()).length === 0);
   await skip();
@@ -170,7 +170,7 @@ test("songs that cannot be downloaded leave the queue with a reason", async () =
   await request("gone");
   await request("live");
   await until("both errors", () => errors.length === 2);
-  expect(errors).toEqual([[id("gone"), "Video unavailable"], [id("live"), "Live videos are not supported"]]);
+  expect(errors).toEqual([[id("gone"), "Video unavailable"], [id("live"), "Live streams won't fit on a tape. Try a regular video."]]);
   expect(await waiting()).toEqual([]);
   ws.close();
 });
@@ -208,7 +208,7 @@ test("a blocked song leaves the queue and cannot be requested", async () => {
   const headers = { Authorization: `Bearer ${TOKEN}` };
   const block = await fetch(`${base}/api/admin/blacklist`, { method: "POST", headers, body: JSON.stringify({ url: watch("blocked") }) });
   expect(block.ok).toBe(true);
-  expect(await (await request("blocked")).json()).toEqual({ error: "This track is blacklisted" });
+  expect(await (await request("blocked")).json()).toEqual({ error: "That song's banned from this station. Try requesting something else." });
   expect((await fetch(`${base}/api/admin/blacklist`)).status).toBe(401);
   await fetch(`${base}/api/admin/blacklist/${id("blocked")}`, { method: "DELETE", headers });
   expect((await request("blocked")).ok).toBe(true);

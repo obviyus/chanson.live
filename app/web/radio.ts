@@ -71,7 +71,7 @@ async function showTrack(): Promise<void> {
     $("title").title = track.title;
     $("length").textContent = track.duration_sec ? clock(track.duration_sec) : "";
   }
-  document.title = track ? `${tidy(track.title)} on chanson.live` : "chanson.live";
+  document.title = track ? `${tidy(track.title)} on chanson.live` : "chanson.live, one shared radio";
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = track && new MediaMetadata({ title: label(track).song, artist: label(track).artist });
   }
@@ -102,7 +102,7 @@ tape.onclick = async () => {
   clack(0.3, 2);
   await pause(still.matches ? 0 : 250);
   const { song, artist } = label(state.track!);
-  if (tape.classList.contains("peek")) $("side").textContent === "A" ? write("B", "Your song here", "paste a link below") : write("A", song, artist);
+  if (tape.classList.contains("peek")) $("side").textContent === "A" ? write("B", "Blank, for now", "call the hotline below") : write("A", song, artist);
   await pause(still.matches ? 0 : 260);
   tape.classList.remove("over");
 };
@@ -113,7 +113,7 @@ function showQueue(): void {
   list.replaceChildren(...state.queue.map((track) => old.get(String(track.queue_id)) ?? spine(track)));
   state.queue.forEach((track, i) => {
     const title = list.children[i]!.querySelector("i")!, length = list.children[i]!.querySelector("span")!;
-    title.textContent = track.duration_sec === null ? "Fetching from YouTube…" : tidy(track.title);
+    title.textContent = track.duration_sec === null ? "Taping off YouTube…" : tidy(track.title);
     length.textContent = track.duration_sec === null ? "" : clock(track.duration_sec);
   });
 }
@@ -237,7 +237,7 @@ const cords = wires({
   },
   onPlug: (inserted) => press(inserted),
   onYank() {
-    protest = ["Hey! Someone was listening.", "Rude. Their wire, their music.", "They'll plug that back in."][Math.floor(Math.random() * 3)]!;
+    protest = ["Hey! Someone was listening.", "Rude. You have your own wire.", "They'll plug that back in."][Math.floor(Math.random() * 3)]!;
     showListeners();
     setTimeout(() => { protest = ""; showListeners(); }, 2600);
   },
@@ -251,7 +251,7 @@ function showListeners(): void {
   $("listeners").textContent = protest
     || (attempt > 0 && !connected() ? "Lost the signal. Reconnecting…"
     : playing && !connected() ? "Tuning in…"
-    : !playing ? (listeners ? `${people(listeners)} listening. Plug in!` : "Nobody's plugged in yet")
+    : !playing ? (listeners ? `${people(listeners)} listening. Plug in!` : "No one listening. Plug in!")
     : others > 0 ? `You and ${people(others)} listening` : "Just you, for now");
   cords.others(others);
   const joke = CROWD.findLast(([from]) => others >= from && crowd < from);
@@ -298,7 +298,7 @@ function connect(): void {
   ws.onmessage = ({ data }) => {
     const { offer, failed, ...changes } = JSON.parse(data) as ServerMessage;
     if (offer) answer(offer).catch(() => ws.close());
-    if (failed && requested.delete(failed.id)) say(`YouTube didn't give us that song: ${failed.reason}`);
+    if (failed && requested.delete(failed.id)) say(`Couldn't get that song: ${failed.reason}`);
     update(changes);
   };
   ws.onclose = () => {
@@ -404,7 +404,7 @@ document.querySelectorAll<HTMLElement>(".screw").forEach((screw) => {
   screw.onclick = () => {
     screw.style.setProperty("--turns", String(++turns));
     clack(0.35, 1.8);
-    if (turns % 4 === 0) say(["Careful. That one holds the radio together.", "It was fine the way it was.", "Lefty loosey. Please don't."][(turns / 4 - 1) % 3]!);
+    if (turns % 4 === 0) say(["Careful. That one holds the radio together.", "It was fine the way it was.", "Righty tighty. You'll strip the thread."][(turns / 4 - 1) % 3]!);
   };
 });
 
@@ -451,20 +451,26 @@ function say(text: string): void {
   if (text && text !== usual) quiet = setTimeout(() => say(usual), 8000);
 }
 
+/** The reply to your request. On a short screen the slip comes out below the edge, so go and look. */
+function sayBack(text: string): void {
+  say(text);
+  $("slip").scrollIntoView({ block: "nearest", behavior: still.matches ? "auto" : "smooth" });
+}
+
 $<HTMLFormElement>("hotline").onsubmit = async (event) => {
   event.preventDefault();
   clack(0.7);
   const url = link.value.trim();
-  say("Calling it in…");
+  sayBack("Calling it in…");
   try {
     const response = await fetch("/api/queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
     const { error, track } = await response.json();
-    if (error) return say(error);
+    if (error) return sayBack(error);
     requested.add(track.source_id);
     link.value = "";
-    say("Request taken.");
+    sayBack("Request taken.");
   } catch {
-    say("No connection. Check your internet and press Request again.");
+    sayBack("No connection. Check your internet and press Request again.");
   }
 };
 

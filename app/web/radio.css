@@ -207,8 +207,10 @@ h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 @keyframes shelve { from { transform: translateX(60px) rotate(2deg); opacity: 0; } }
 
 /* The desk goes on under the footer. */
-footer { position: relative; z-index: 6; margin-top: calc(-64px - env(safe-area-inset-bottom)); display: flex; gap: 20px; justify-content: center; padding: 28px 12px calc(16px + env(safe-area-inset-bottom)); font-size: 14px; }
-a { color: inherit; text-underline-offset: 3px; }
+footer { position: relative; z-index: 6; margin-top: calc(-64px - env(safe-area-inset-bottom)); display: flex; gap: 4px; justify-content: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+footer a { color: inherit; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; opacity: .75; }
+footer a:hover, footer a:focus-visible { opacity: 1; }
+footer svg { width: 22px; height: 22px; fill: currentColor; }
 
 @media (min-width: 920px) {
   :root { --u: clamp(.34px, (100svh - 190px) / 1420, .5px); }

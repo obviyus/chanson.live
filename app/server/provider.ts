@@ -77,7 +77,7 @@ export function onProviderMessage(ws: Provider, data: string | Uint8Array): void
     return;
   }
 
-  const error = message.type === "error" ? message.message : bytes === message.size ? null : "Download was incomplete";
+  const error = message.type === "error" ? message.message : bytes === message.size ? null : "Only part of it came through. Try requesting it again.";
   endIncoming(error === null);
   if (error === null) {
     const { track } = nowPlaying();

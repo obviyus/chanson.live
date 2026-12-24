@@ -3,7 +3,7 @@ import type { State } from "../state";
 const web = (name: string) => new URL(`../web/${name}`, import.meta.url).pathname;
 
 /** Addresses change with the content, so browsers can keep the files forever. */
-const files = [...new Bun.Glob("*.{woff2,webp,svg,jpg}").scanSync(web(""))];
+const files = [...new Bun.Glob("*.{woff2,webp,svg,jpg,png}").scanSync(web(""))];
 const versions = await Promise.all(files.map(async (name) =>
   [`/${name}`, `/${name}?${Bun.hash(await Bun.file(web(name)).bytes()).toString(36)}`] as const));
 const versioned = (html: string) => versions.reduce((text, [from, to]) => text.replaceAll(from, to), html);

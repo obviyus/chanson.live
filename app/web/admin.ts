@@ -5,7 +5,7 @@ const value = (id: string) => $<HTMLInputElement>(id).value.trim();
 const KEY = "chanson-admin-token";
 
 interface Song { source_id: string; title: string; uploader: string | null }
-interface Cached extends Song { file_size: number; blacklisted: boolean }
+interface Cached extends Song { size_bytes: number; blacklisted: boolean }
 interface Blocked { source_id: string; reason: string | null }
 
 async function call<T>(path: string, method = "GET", body?: object): Promise<T> {
@@ -14,7 +14,7 @@ async function call<T>(path: string, method = "GET", body?: object): Promise<T> 
     headers: { Authorization: `Bearer ${localStorage.getItem(KEY)}`, "Content-Type": "application/json" },
   });
   const data = await response.json();
-  if (response.status === 401) throw new Error("That password didn't work.");
+  if (response.status === 401) throw new Error("That password didn't work. Try again.");
   if (!response.ok) throw new Error(data.error);
   return data;
 }
@@ -40,7 +40,7 @@ async function refresh(): Promise<void> {
   const songRow = (song: Song, detail: string) => row(song.source_id, song.title, detail, "Block", block({ source_id: song.source_id }));
   $("queue").replaceChildren(...queue.map((song) => songRow(song, song.uploader ?? "")));
   $("cache").replaceChildren(...items.filter((song) => !song.blacklisted)
-    .map((song) => songRow(song, `${song.uploader ?? "Unknown"}, ${(song.file_size / 1e6).toFixed(1)} MB`)));
+    .map((song) => songRow(song, `${song.uploader ?? "Unknown"}, ${(song.size_bytes / 1e6).toFixed(1)} MB`)));
   const names = new Map(items.map((song) => [song.source_id, song.title]));
   $("blocked").replaceChildren(...blacklist.map(({ source_id, reason }) =>
     row(source_id, names.get(source_id) ?? source_id, reason ?? "", "Unblock", () => call(`admin/blacklist/${source_id}`, "DELETE"))));
