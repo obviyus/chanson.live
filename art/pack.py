@@ -30,6 +30,15 @@ save("reel", L("pack").resize((400, 400), Image.LANCZOS), 70); save("hub", L("hu
 p = [L("plug-" + c) for c in ("you", "ink", "wine", "ivory", "teal", "brown")]; w, h = p[0].size; s = Image.new("RGBA", (w * 6, h))
 for i, im in enumerate(p): s.paste(im, (i * w, 0))
 save("plugs", s, 82); print("plug", w, h, p[0].getbbox())
+# one jack from each side, its mouth in the middle of a 110 pixel square: top, left, right, bottom
+j = L("jacks"); s = Image.new("RGBA", (440, 110))
+for i, (x, y) in enumerate(((574, 102), (75, 770), (1307, 770), (740, 1530))):
+    cell = j.crop((x - 55, y - 55, x + 55, y + 55))
+    if i == 3:  # it sits on a wall that faces us, and darkens it all around
+        dark = Image.new("L", cell.size); dark.paste(cell.getchannel("A").crop((0, 0, 110, 43)), (2, 5)); dark = dark.filter(ImageFilter.GaussianBlur(4)).point(lambda v: v * .62)
+        dark.paste(0, (0, 45, 110, 110)); under = Image.new("RGBA", cell.size, "#0c1838"); under.putalpha(dark); under.alpha_composite(cell); cell = under
+    s.paste(cell, (i * 110, 0))
+save("jacks", s, 80)
 for n in ("phones", "phonesright"):
     ph = settle(L(n), rim=170, part=80); save({"phones": "phones", "phonesright": "phones-right"}[n], ph.resize((ph.width // 2, ph.height // 2), Image.LANCZOS), 62)
 c = L("case"); print("case", c.size, c.getbbox()); c = c.resize((820, 158), Image.LANCZOS); save("case", c, 45, 60)

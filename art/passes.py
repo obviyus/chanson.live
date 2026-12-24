@@ -15,6 +15,7 @@ for c in SHELLS: job("tape-" + c, FRAME, deck(("tape", "window"), ("pack", "hub"
 def lid(): build(); light(False); hide("tape", "window", "pack", "hub", "thumb", "glass"); show("lid")
 def glass(): build(); reflection(); hide("body", "key-play", "key-stop", "orange", "lid", "tape", "window", "pack", "hub", "thumb")
 job("lid", FRAME, lid); job("glass", FRAME, glass)
+job("jacks", FRAME, more_jacks)
 for i, c in enumerate(PLUGS): job("plug-" + c, (0, .6, 1.6, 4.6), lambda: (plug(c), light(False)))
 job("phones", (0.5, -.7, 14.4, 13), lambda: (headphones(), light()))
 job("phonesright", (0.5, -.7, 14.4, 13), lambda: (headphones(1), light()))

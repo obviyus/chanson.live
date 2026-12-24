@@ -65,12 +65,29 @@ def build(shell="coal", pressed=(), lit=False, orange_down=False):
     plate(*BUTTON, 2.12, 2.24, .8, satin, .05, holes=[(BUTTON[0], BUTTON[1], BUTTON[2] - .14, BUTTON[3] - .14, .71)], group="body")
     z = 2.36 if orange_down else 2.78; dome(BUTTON[0], BUTTON[1], BUTTON[2] - .2, BUTTON[3] - .2, 1.6, z, candy, "orange")
     for sx in (-1, 1): screw(sx * 5.5, -6.88, 2.17, satin, black)
-    for x in JACKS:
-        rod((x, H / 2 - .1, JACK_Z), (x, H / 2 + .1, JACK_Z), .45, chrome, "body", bev=.04, n=6); rod((x, H / 2, JACK_Z), (x, H / 2 + .42, JACK_Z), .33, chrome, "body", bev=.05); rod((x, H / 2 + .2, JACK_Z), (x, H / 2 + .43, JACK_Z), .19, black, "body")
+    for x in JACKS: jack(x, H / 2, 0, 1, chrome, black, "body")
     # --- lid
     plate(BAY[0], BAY[1], 11.36, 7.46, 2.2, 2.46, .62, steel, .09, holes=[(BAY[0], BAY[1], 10.42, 6.52, .34)], group="lid")
     plate(BAY[0], BAY[1], 10.6, 6.7, 2.26, 2.36, .36, mat("glass", "#ffffff", .03, 0, 0, trans=1, ior=1.3), .02, group="glass")
     cassette(shell, paper_mat("label", "#fdf7e8")); reels()
+
+def jack(x, y, dx, dy, chrome, black, group):
+    """A socket on the edge of the body, facing (dx, dy)."""
+    # The camera sees the bottom wall from the front: there it sits in the middle, on a round washer.
+    z, nut = (1.22, (-.1, .07, .46, mat("washer", "#8b8f94", .3, 1), {"bev": .03, "n": 64})) if dy < 0 else (JACK_Z, (-.1, .1, .45, chrome, {"bev": .04, "n": 6}))
+    for a, b, r, m, more in (nut, (0, .42, .33, chrome, {"bev": .05}), (.2, .43, .19, mat("hole", "#030304", 1) if dy < 0 else black, {})):
+        rod((x + dx * a, y + dy * a, z), (x + dx * b, y + dy * b, z), r, m, group, **more)
+
+# One more on each side, for when the radio gets crowded: top, left, right, bottom.
+MORE = {"top": (-1.22, H / 2, 0, 1), "left": (-W / 2, .5, -1, 0), "right": (W / 2, .5, 1, 0), "bottom": (.51, -H / 2, 0, -1)}
+def more_jacks():
+    build(); light(False); chrome, black = bpy.data.materials["chrome"], bpy.data.materials["black"]
+    for at in MORE.values(): jack(*at, chrome, black, "jack")
+    hide("tape", "window", "pack", "hub", "thumb", "glass", "lid"); show("jack", "body")
+    for o in bpy.context.scene.objects:
+        if o.get("group") == "body": o.is_holdout = True
+        # The player's colours reflected in the chrome look like holes through it.
+        if o.type == "MESH" and o.get("group") != "jack": o.visible_glossy = False
 
 def key(x, y, w, h, z0, z1, m, group):
     """A key with a hollow for the finger."""

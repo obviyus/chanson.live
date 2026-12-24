@@ -3,6 +3,8 @@
  * Everything is a point that remembers where it was a moment ago (Verlet), held together by fixed lengths.
  */
 
+/** A socket: where its mouth is, the way it faces, and how far along its side it sits, 0 to 1. */
+export interface Jack { x: number; y: number; out: readonly [x: number, y: number]; along: number }
 interface Point { x: number; y: number; px: number; py: number; z: number }
 /** A stiff thing with two ends: a plug (collar, tail) or the headphones (cable end, far side of the band). */
 interface Stick { a: Point; b: Point; length: number }
@@ -12,12 +14,21 @@ interface Wire {
   plug: Stick;
   points: Point[];
   segment: number;
+  /** The length of a segment when nothing asks for more, in centimetres. */
+  natural: number;
   /** The jack it sits in, or is flying to. */
   jack: number | null;
   flying: boolean;
-  /** Where another listener's wire leaves the desk. */
+  /** For another listener: the jack that is theirs, and where their wire leaves the desk. */
+  seat?: number;
   exit?: { x: number; y: number };
   leaving?: boolean;
+  /** How far away it still is while it slides in, in the shape it will have. */
+  slide?: { x: number; y: number };
+  /** Steps before it sets off, so that a crowd arrives one by one. Below zero: how long it has been at it. */
+  wait: number;
+  /** Steps it has been lying still. After a while nobody calculates it any more. */
+  calm: number;
 }
 type Grab = { x: number; y: number; wire?: Wire } & ({ stick: Stick; along: number; across: number } | { point: Point });
 
@@ -30,8 +41,12 @@ interface Desk {
   /** Words that sit inside the headband and move with it. */
   note: HTMLElement;
   plugs: HTMLImageElement;
-  /** Jack openings and the size of a centimetre, in pixels on the desk. */
-  layout(): { jacks: { x: number; y: number }[]; cm: number; phones: { x: number; y: number; width: number }; /** The jack nearest the headphones. */ home: number };
+  /** The jacks that are not always there, one for each side: top, left, right, bottom. Loaded when first needed. */
+  extras: HTMLImageElement;
+  /** Jacks in the order they open and the size of a centimetre, in pixels on the desk. */
+  layout(): { jacks: Jack[]; cm: number; /** The outline of the player. */ body: { x: number; y: number; width: number; height: number; radius: number }; phones: { x: number; y: number; width: number }; /** The jack nearest the headphones. */ home: number; /** A phone: headphones above the player. */ narrow: boolean };
+  /** Plugs are about to stick out on the sides (1), and at the bottom too (2). */
+  makeRoom(level: number, smoothly: boolean): void;
   /** You pushed your plug in, or pulled it out. */
   onPlug(inserted: boolean): void;
   /** You pulled out someone else's plug. */
@@ -48,6 +63,11 @@ const POINTS = 26, STEP = 1000 / 120;
 const TRAVEL = 620;
 /** Share of a tug that the wire gives in to, instead of the headphones. */
 const HEAVY = 0.985;
+/** Jacks that are always there, and how many there are before the player has to move over. */
+const FIRST = 6, ROOMY = 10;
+/** How far a jack reaches over the edge of the body in its picture, in centimetres: top, left, right, bottom. */
+const DEPTH = [0.39, 0.43, 0.43, 0.54] as const;
+const ASLEEP = 40, SHADOW = "#432400";
 // The picture of the headphones: its size, the two cushions and the band. Its cable comes out of the cushion nearer the player.
 const PICTURE = { width: 1382, height: 1248, cups: [[211, 744], [1075, 744]], cup: 178, middle: [643, 545], band: 470 } as const;
 /** Cable end and far side of the band, with the cable on the left or on the right. */
@@ -58,12 +78,19 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export function wires(desk: Desk) {
   const { canvas, headphones } = desk;
-  const paint = canvas.getContext("2d")!;
+  const sheet = canvas.getContext("2d")!;
+  /** All shadows together, solid, at half the size. Laid down once, so that two of them are no darker than one. */
+  const shade = document.createElement("canvas").getContext("2d")!;
+  let paint = sheet; // the one being drawn on
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const grabs = new Map<number, Grab>();
   const pulses: number[] = [];
   let all: Wire[] = [];
   let place = desk.layout();
+  let open = FIRST; // jacks the crowd needs
+  let level = 0, movingUntil = 0;
+  /** The extra jacks: wanted or not, how far out, and how fast they move. */
+  const extra = place.jacks.map(() => ({ up: false, out: 0, speed: 0 }));
   let width = 0, height = 0;
   let phones: Stick = { a: point(0, 0), b: point(0, 0), length: 1 };
   let scale = 1; // picture pixels to desk pixels
@@ -73,11 +100,14 @@ export function wires(desk: Desk) {
   // ---------- putting things on the desk ----------
 
   const plugLength = () => place.cm * 2.42;
+  const thick = () => Math.max(4.5, place.cm * 0.21);
   const taken = (jack: number) => all.some((wire) => wire.jack === jack && !wire.leaving);
+  const free = (jack: number) => (jack < FIRST || extra[jack]!.up) && !taken(jack);
+  const side = ({ out: [x, y] }: Jack) => y < 0 ? 0 : x < 0 ? 1 : x > 0 ? 2 : 3;
   /** The nearest empty jack within reach. */
   function freeJack(from: { x: number; y: number }, within: number): number | undefined {
     const distance = (i: number) => Math.hypot(place.jacks[i]!.x - from.x, place.jacks[i]!.y - from.y);
-    const nearest = place.jacks.map((_, i) => i).filter((i) => !taken(i)).sort((a, b) => distance(a) - distance(b))[0];
+    const nearest = place.jacks.map((_, i) => i).filter(free).sort((a, b) => distance(a) - distance(b))[0];
     return nearest !== undefined && distance(nearest) < within ? nearest : undefined;
   }
   const mine = () => all.find((wire) => wire.who === "you")!;
@@ -97,13 +127,26 @@ export function wires(desk: Desk) {
     return { points, segment };
   }
 
-  function arrange(): void {
+  const crowding = () => open > ROOMY + 24 ? 2 : open > (place.narrow ? FIRST : ROOMY) ? 1 : 0;
+  function measure(): void {
     place = desk.layout();
     const box = canvas.getBoundingClientRect(), density = Math.min(2, devicePixelRatio);
+    if (Math.abs(box.width - width) < 0.5 && Math.abs(box.height - height) < 0.5 && canvas.width === Math.floor(box.width * density)) return;
     [width, height] = [box.width, box.height];
     canvas.width = width * density;
     canvas.height = height * density;
-    paint.setTransform(density, 0, 0, density, 0, 0);
+    sheet.setTransform(density, 0, 0, density, 0, 0);
+    shade.canvas.width = canvas.width / 2;
+    shade.canvas.height = canvas.height / 2;
+    shade.setTransform(density / 2, 0, 0, density / 2, 0, 0);
+  }
+
+  function arrange(): void {
+    measure();
+    // Straight to the new place: a player still sliding there would leave its wires behind.
+    desk.makeRoom(level = crowding(), false);
+    movingUntil = 0;
+    measure();
 
     scale = place.phones.width / PICTURE.width;
     [cable, far] = place.home === 0 ? RIGHT : LEFT;
@@ -115,46 +158,112 @@ export function wires(desk: Desk) {
     const [bx, by, mx, my] = [far[0] - cable[0], far[1] - cable[1], 643 - cable[0], 390 - cable[1]], square = bx * bx + by * by;
     inside = [(mx * bx + my * by) / square, ((my * bx - mx * by) / Math.sqrt(square)) * scale];
 
-    const old = all;
+    const old = all.filter((wire) => !wire.leaving && wire.who !== "you"), jack = all.find((wire) => wire.who === "you")?.jack ?? null;
     all = [];
     grabs.clear();
-    const you = old.find((wire) => wire.who === "you");
-    all.push(yours(you?.jack ?? null));
-    for (const wire of old) if (wire.who !== "you" && !wire.leaving) all.push(theirs(wire.who, true));
-    // Let the wires find their shape while the headphones stay put.
+    all.push(yours(jack));
+    for (const wire of old) all.unshift(theirs(wire.who, true, wire.jack ?? wire.seat));
+    settle();
+  }
+
+  /** Lets the wires find their shape while the headphones stay put. */
+  function settle(): void {
     const { a, b } = phones, rest = [a.x, a.y, b.x, b.y] as const;
-    for (let i = 0; i < 300; i++) {
+    for (let i = Math.min(300, 2400 / all.length); i > 0; i--) {
       step();
       [a.x, a.y, b.x, b.y] = [a.px, a.py, b.px, b.py] = rest;
     }
+    for (const wire of all) if (wire.exit) wire.calm = ASLEEP;
     wake();
   }
 
-  function yours(jack: number | null): Wire {
-    const home = place.jacks[jack ?? place.home]!, inward = Math.sign(phones.a.x - home.x) || 1, length = plugLength(), { cm } = place;
-    const seat = jack !== null, narrow = inward < 0; // on a phone the loose plug lies flat, under the headphones
-    const a = seat ? point(home.x, home.y) : narrow ? point(home.x - cm * 4.4, home.y - cm * 0.6) : point(home.x + cm * 1.75, home.y - cm * 1.05);
-    const b = seat ? point(a.x, a.y - length) : narrow ? point(a.x + length * 0.985, a.y - length * 0.17) : point(a.x + length * 0.16, a.y + length * 0.987);
-    const plug = { a, b, length }, ahead = cm * (seat ? 2.6 : narrow ? 1.4 : 2) / length;
-    const laid = lay(b, phones.a, { x: (b.x - a.x) * ahead, y: (b.y - a.y) * ahead }, { x: narrow ? cm : 0, y: cm * (narrow ? 1.4 : 3.4) });
-    // Long enough to reach the jack without dragging the headphones along.
-    const enough = Math.max(cm * 5, 1.3 * Math.hypot(phones.a.x - home.x, phones.a.y - home.y + length));
-    return { who: "you", color: 0, plug, points: laid.points, segment: Math.max(laid.segment, enough / (POINTS - 1)), jack, flying: false };
+  /** The player is sliding to a new place and size: everything on the desk goes along. */
+  function follow(): void {
+    const { jacks, cm, phones: before } = place;
+    measure();
+    const by = place.cm / cm, grow = place.phones.width / before.width, moved = new Set<Point>();
+    const carry = (p: Point, from: { x: number; y: number }, to: { x: number; y: number }, size: number) => {
+      if (moved.has(p)) return;
+      moved.add(p);
+      [p.x, p.px, p.y, p.py] = [to.x + (p.x - from.x) * size, to.x + (p.px - from.x) * size, to.y + (p.y - from.y) * size, to.y + (p.py - from.y) * size];
+    };
+    carry(phones.a, before, place.phones, grow);
+    carry(phones.b, before, place.phones, grow);
+    phones.length *= grow;
+    scale *= grow;
+    inside[1] *= grow;
+    headphones.style.width = `${place.phones.width}px`;
+    headphones.style.transformOrigin = `${cable[0] * scale}px ${cable[1] * scale}px`;
+    desk.note.style.width = `${place.phones.width * 0.5}px`;
+    for (const wire of all) {
+      const jack = wire.jack ?? wire.seat ?? place.home, loose = place.narrow && wire.jack === null && !wire.exit;
+      for (const p of [wire.plug.a, wire.plug.b, ...wire.points]) loose ? carry(p, before, place.phones, by) : carry(p, jacks[jack]!, place.jacks[jack]!, by);
+      wire.plug.length *= by;
+      wire.segment = Math.max(wire.natural * place.cm, wire.exit ? 0 : enough() / (POINTS - 1));
+      if (wire.slide) { wire.slide.x *= by; wire.slide.y *= by; }
+      wire.calm = 0;
+      if (wire.exit && !wire.leaving) wire.exit = exitFrom(wire.seat!, Number(wire.who));
+    }
   }
 
-  function theirs(who: string, settled: boolean): Wire {
-    const free = place.jacks.map((_, i) => i).filter((i) => !taken(i) && i !== (mine().jack ?? place.home));
-    const index = Number(who), jack = free[(index * 2) % free.length] ?? free[0]!, { x, y } = place.jacks[jack]!, length = plugLength();
-    const reach = width * [0.34, 0.1, 0.52, 0.3, 0.62][index % 5]!;
-    // On a wide desk every other wire wanders off to the left, across empty desk.
-    const exit = width > 900 && index % 2 === 0 ? { x: -30, y: height * [0.04, 0, 0.17, 0, 0.3][index % 5]! } : { x: Math.max(20, x - reach), y: -30 };
-    const plug = { a: point(x, settled ? y : -length), b: point(x, settled ? y - length : -length * 2), length };
-    const laid = lay(settled ? plug.b : point(x, y - length), point(exit.x, exit.y), { x: 0, y: -place.cm * 3 }, exit.y < 0 ? { x: place.cm, y: height * 0.12 } : { x: x * 0.5, y: place.cm * [2, 0, -3, 0, 3][index % 5]! });
-    if (!settled) for (const p of laid.points) p.y = p.py = p.y - y - length;
-    laid.points[0] = plug.b;
-    laid.segment *= 1.05; // nobody's wire is pulled tight
-    return { who, color: 1 + (index % 5), plug, ...laid, jack, flying: !settled, exit };
+  /** Your wire reaches the jack without dragging the headphones along. */
+  function enough(): number {
+    const home = place.jacks[place.home]!;
+    return Math.max(place.cm * 5, place.cm * 1.2 + 1.12 * Math.hypot(phones.a.x - home.x, phones.a.y - home.y + plugLength()));
   }
+
+  function yours(jack: number | null): Wire {
+    const { x, y, out: [dx, dy] } = place.jacks[jack ?? place.home]!, length = plugLength(), { cm, narrow } = place, seat = jack !== null;
+    // On a phone the loose plug lies flat, under the headphones.
+    const a = seat ? point(x, y) : narrow ? point(x - cm * 4.4, y - cm * (level ? 3.6 : 0.6)) : point(x + cm * (level ? 2.6 : 1.75), y - cm * 1.05);
+    const b = seat ? point(x + dx * length, y + dy * length) : narrow ? point(a.x + length * 0.985, a.y - length * 0.17) : point(a.x + length * 0.16, a.y + length * 0.987);
+    const plug = { a, b, length }, ahead = cm * (seat ? 2.6 : narrow ? 1.4 : 2) / length;
+    const laid = lay(b, phones.a, { x: (b.x - a.x) * ahead, y: (b.y - a.y) * ahead }, { x: narrow ? cm : 0, y: cm * (narrow ? 1.4 : 3.4) });
+    return { who: "you", color: 0, plug, points: laid.points, segment: Math.max(laid.segment, enough() / (POINTS - 1)), natural: laid.segment / cm, jack, flying: false, wait: 0, calm: 0 };
+  }
+
+  /** Where the wire from this jack leaves the desk. Neighbours go the same way, one inside the other. */
+  function exitFrom(seat: number, index: number): { x: number; y: number } {
+    const jack = place.jacks[seat]!, { cm, narrow } = place, length = plugLength(), { along } = jack;
+    const x = jack.x + jack.out[0] * length, y = jack.y + jack.out[1] * length, wander = y + cm * ([0, 0.7, -0.5, 0.3, -0.8][index % 5]! + along * 2 - 1);
+    const left = Math.min(-30, x - cm), right = Math.max(width + 30, x + cm);
+    switch (side(jack)) {
+      case 0:
+        if (seat >= FIRST) return { x: -30, y: y - cm * (0.2 + (9 - seat) * 0.5) };
+        // On a wide desk every other wire wanders off to the left, across empty desk.
+        if (width > 900 && index % 2 === 0) return { x: -30, y: height * [0.04, 0, 0.17, 0, 0.3][index % 5]! * (level ? 0.4 : 1) };
+        // On a phone the headphones lie to the left: go past them.
+        return { x: Math.max(narrow ? place.phones.x + place.phones.width + cm * (0.3 + along * 3) : 20, x - width * [0.34, 0.1, 0.52, 0.3, 0.62][index % 5]!), y: -30 };
+      case 1: return { x: left, y: wander };
+      case 2: return narrow ? { x: right, y: wander } : { x: x + cm * (0.5 + (1 - along) * 2.4), y: height + 30 };
+      default: {
+        if (!narrow) return { x: x + cm * (along - 0.5) * 3, y: height + 30 };
+        const nested = y + cm * (0.4 + Math.min(along, 1 - along) * 4.5);
+        return along < 0.5 ? { x: -30, y: nested } : { x: width + 30, y: nested };
+      }
+    }
+  }
+
+  function theirs(who: string, settled: boolean, kept?: number): Wire {
+    const index = Number(who), reserved = mine().jack ?? place.home;
+    const spare = place.jacks.map((_, i) => i).filter((i) => i < open && !taken(i) && i !== reserved);
+    // The first five spread out. After that it is wherever there is a hole.
+    const seat = kept !== undefined && !taken(kept) ? kept : index < 5 ? spare[(index * 2) % spare.length]! : spare[0]!;
+    const jack = place.jacks[seat]!, { x, y, out: [dx, dy], along } = jack, length = plugLength(), { cm } = place, exit = exitFrom(seat, index);
+    const plug = { a: point(x, y), b: point(x + dx * length, y + dy * length), length };
+    const reach = Math.min(cm * 3, 0.6 * Math.hypot(exit.x - plug.b.x, exit.y - plug.b.y));
+    const back = exit.y < 0 ? { x: cm, y: height * 0.12 } : exit.y > height ? { x: 0, y: -reach * 1.6 } : side(jack) === 0 && seat < FIRST ? { x: x * 0.5, y: cm * [2, 0, -3, 0, 3][index % 5]! } : { x: exit.x < 0 ? reach : -reach, y: 0 };
+    const laid = lay(plug.b, point(exit.x, exit.y), { x: dx * reach, y: dy * reach }, back);
+    laid.segment *= 1.05; // nobody's wire is pulled tight
+    const slide = settled ? undefined
+      : exit.y < 0 ? { x: 0, y: -y - length } : exit.y > height ? { x: 0, y: height - y + length * 2 }
+      : { x: exit.x < 0 ? -x - length * 2 : width - x + length * 2, y: 0 };
+    if (slide) for (const p of [plug.a, ...laid.points]) shove(p, slide.x + dx * cm * 0.9, slide.y + dy * cm * 0.9);
+    // Past the first five, neighbours never have the same colour.
+    const color = 1 + (index < 5 ? index : Math.round(along * (dx ? 11 : 9)) + side(jack) * 2) % 5;
+    return { who, color, plug, ...laid, natural: laid.segment / cm, jack: seat, flying: !settled, seat, exit, slide, wait: 0, calm: 0 };
+  }
+  const shove = (p: Point, x: number, y: number) => { p.x += x; p.px += x; p.y += y; p.py += y; };
 
   // ---------- one hundred and twentieth of a second ----------
 
@@ -187,21 +296,41 @@ export function wires(desk: Desk) {
   };
 
   function step(): void {
-    for (const wire of all) {
+    const awake = all.filter((wire) => wire.calm < ASLEEP);
+    for (const jack of extra) {
+      if (!jack.up && jack.out < 0.001) continue;
+      jack.speed = (jack.speed + ((jack.up ? 1 : 0) - jack.out) * 0.07) * 0.72;
+      jack.out += jack.speed;
+    }
+    for (const wire of awake) {
       const { plug, points } = wire, jack = wire.jack === null ? null : place.jacks[wire.jack]!;
       for (let i = 1; i < POINTS - 1; i++) drift(points[i]!, 0.955);
       drift(plug.a, 0.93);
       drift(plug.b, 0.93);
-      if (jack && wire.flying) {
-        // First above the jack, then straight down into it.
-        const { a, b } = plug, near = Math.abs(a.x - jack.x) < 5;
-        const goal = { x: jack.x, y: near ? jack.y : jack.y - place.cm * 0.9 };
-        const pull = near ? 0.16 : 0.07;
-        for (const [p, y] of [[a, goal.y], [b, goal.y - plug.length]] as const) {
-          p.x = p.px = mix(p.x, goal.x, pull);
-          p.y = p.py = mix(p.y, y, pull);
+      if (wire.wait > 0) {
+        if (--wire.wait === 0) raise(wire.jack!);
+      } else if (wire.slide) {
+        const { slide } = wire, left = Math.hypot(slide.x, slide.y), part = Math.min(1, 0.045 + 2 / left), x = -slide.x * part, y = -slide.y * part;
+        for (const p of [plug.a, ...points]) shove(p, x, y);
+        slide.x += x; slide.y += y;
+        if (part === 1) wire.slide = undefined;
+      } else if (jack && wire.flying) {
+        // First to a spot in front of the jack, then straight into it.
+        const { a } = plug, [dx, dy] = jack.out, near = Math.abs((a.x - jack.x) * dy - (a.y - jack.y) * dx) < 5;
+        const before = near ? 0 : place.cm * 0.9;
+        // A stiff wire pushes back, so push harder the longer it takes.
+        const pull = Math.min(1, (near ? 0.16 : 0.07) + Math.max(0, -wire.wait-- - 50) * 0.01);
+        for (const [p, along] of [[a, before], [plug.b, before + plug.length]] as const) {
+          p.x = p.px = mix(p.x, jack.x + dx * along, pull);
+          p.y = p.py = mix(p.y, jack.y + dy * along, pull);
         }
-        if (near && Math.abs(a.y - jack.y) < 1.5) seat(wire);
+        if (near && Math.hypot(a.x - jack.x, a.y - jack.y) < 1.5) seat(wire);
+      }
+      // Someone who leaves takes the far end along, and the rest slithers after it.
+      if (wire.leaving) {
+        const { exit } = wire, end = points[POINTS - 1]!, speed = Math.min(16, (wire.wait -= 0.4) * -1);
+        if (exit!.x < 0) exit!.x -= speed; else if (exit!.y < 0) exit!.y -= speed; else if (exit!.y > height) exit!.y += speed; else exit!.x += speed;
+        end.x = exit!.x; end.y = exit!.y;
       }
     }
     drift(phones.a, 0.92, 0.1);
@@ -219,13 +348,14 @@ export function wires(desk: Desk) {
           stick.b.x += dx * t; stick.b.y += dy * t;
           // Near the jacks, your hand turns the plug the right way round.
           if (grab.wire?.jack === null && stick === grab.wire.plug && freeJack(grab, place.cm * 5) !== undefined) {
-            stick.a.x = mix(stick.a.x, grab.x, 0.05); stick.a.y = mix(stick.a.y, grab.y + t * stick.length, 0.05);
-            stick.b.x = mix(stick.b.x, grab.x, 0.05); stick.b.y = mix(stick.b.y, grab.y - (1 - t) * stick.length, 0.05);
+            const [ox, oy] = place.jacks[freeJack(grab, place.cm * 5)!]!.out, back = t * stick.length, ahead = stick.length - back;
+            stick.a.x = mix(stick.a.x, grab.x - ox * back, 0.05); stick.a.y = mix(stick.a.y, grab.y - oy * back, 0.05);
+            stick.b.x = mix(stick.b.x, grab.x + ox * ahead, 0.05); stick.b.y = mix(stick.b.y, grab.y + oy * ahead, 0.05);
           }
         }
       }
       hold(phones.a, phones.b, phones.length);
-      for (const { plug, points, segment, jack, flying, exit, leaving } of all) {
+      for (const { plug, points, segment, jack, flying, exit, slide } of awake) {
         const next = points[1]!, last = points[POINTS - 1]!;
         for (let i = 1; i < POINTS - 1; i++) hold(points[i - 1]!, points[i]!, segment);
         for (let i = 2; i < POINTS; i++) unfold(points[i - 2]!, points[i]!, segment * 1.955);
@@ -244,11 +374,11 @@ export function wires(desk: Desk) {
         next.x += bendX; next.y += bendY;
         plug.b.x -= bendX; plug.b.y -= bendY;
         if (jack !== null && !flying) {
-          const { x, y } = place.jacks[jack]!;
+          const { x, y, out } = place.jacks[jack]!;
           plug.a.x = x; plug.a.y = y;
-          plug.b.x = mix(plug.b.x, x, 0.3); plug.b.y = mix(plug.b.y, y - plug.length, 0.3);
+          plug.b.x = mix(plug.b.x, x + out[0] * plug.length, 0.3); plug.b.y = mix(plug.b.y, y + out[1] * plug.length, 0.3);
         }
-        if (exit && !leaving) { last.x = exit.x; last.y = exit.y; }
+        if (exit) { last.x = exit.x + (slide?.x ?? 0); last.y = exit.y + (slide?.y ?? 0); }
       }
     }
 
@@ -261,7 +391,7 @@ export function wires(desk: Desk) {
       p.x = Math.min(width - 6, Math.max(6, p.x));
       p.y = Math.min(height - 6, Math.max(6, p.y));
     }
-    for (const wire of all) {
+    for (const wire of awake) {
       const { points, plug, segment } = wire, base = wire.jack === null ? 0 : place.cm * 0.75;
       points.forEach((p, i) => {
         let lift = base * Math.max(0, 1 - i / 6) ** 2;
@@ -271,9 +401,18 @@ export function wires(desk: Desk) {
         }
         p.z = mix(p.z, lift, 0.12);
       });
-      if (wire.leaving) for (const p of [plug.a, ...points]) p.y -= 9;
+      const still = wire.exit && wire.jack !== null && !wire.flying && ![...grabs.values()].some((grab) => grab.wire === wire)
+        && [plug.a, ...points].every((p) => Math.abs(p.x - p.px) + Math.abs(p.y - p.py) < 0.03);
+      wire.calm = still ? wire.calm + 1 : 0;
     }
-    all = all.filter((wire) => !wire.leaving || wire.points.some((p) => p.y > -20) || wire.plug.a.y > -20);
+    const gone = ({ x, y }: Point) => x < -20 || y < -20 || x > width + 20 || y > height + 20;
+    all = all.filter((wire) => !wire.leaving || ![wire.plug.a, ...wire.points].every(gone));
+  }
+
+  function raise(jack: number): void {
+    if (jack < FIRST || extra[jack]!.up) return;
+    extra[jack]!.up = true;
+    if (ready && !document.hidden) desk.onClick(0.6);
   }
 
   function seat(wire: Wire): void {
@@ -312,18 +451,48 @@ export function wires(desk: Desk) {
 
   // ---------- drawing ----------
 
-  /** A soft black copy of every plug, for shadows. */
-  let shade: HTMLCanvasElement | undefined;
-  function shadow(): HTMLCanvasElement | undefined {
-    if (shade || !desk.plugs.naturalWidth) return shade;
-    shade = document.createElement("canvas");
-    [shade.width, shade.height] = [16 * 6, 46];
-    const soft = shade.getContext("2d")!;
-    soft.drawImage(desk.plugs, 0, 0, shade.width, shade.height);
+  /** A soft dark copy of a picture, for its shadow. */
+  const shades = new Map<HTMLImageElement, HTMLCanvasElement>();
+  function shadow(picture: HTMLImageElement, wide: number, high: number): HTMLCanvasElement {
+    let copy = shades.get(picture);
+    if (copy) return copy;
+    shades.set(picture, copy = document.createElement("canvas"));
+    [copy.width, copy.height] = [wide, high];
+    const soft = copy.getContext("2d")!;
+    soft.drawImage(picture, 0, 0, wide, high);
     soft.globalCompositeOperation = "source-in";
-    soft.fillStyle = "#4a2800";
-    soft.fillRect(0, 0, shade.width, shade.height);
-    return shade;
+    soft.fillStyle = SHADOW;
+    soft.fillRect(0, 0, wide, high);
+    return copy;
+  }
+
+  /** From here on, only what lies outside the player at this jack is painted. */
+  function outside({ x, y, out: [dx, dy] }: Jack, inwards: number): void {
+    const far = 2000, [cx, cy] = [x - dx * inwards, y - dy * inwards];
+    paint.beginPath();
+    paint.rect(dx > 0 ? cx : cx - far, dy > 0 ? cy : cy - far, dx ? far : far * 2, dy ? far : far * 2);
+    paint.clip();
+  }
+
+  /** From here on, shadows fall on the desk only: not on the player, nor on the jacks in its picture. */
+  function onDesk(): void {
+    const { body, cm } = place;
+    paint.beginPath();
+    paint.rect(-50, -50, width + 100, height + 100);
+    paint.roundRect(body.x, body.y, body.width, body.height, body.radius);
+    for (const { x, y } of place.jacks.slice(0, FIRST)) paint.rect(x - cm * 0.31, y + cm * 0.05, cm * 0.62, body.y - y - cm * 0.05);
+    paint.clip("evenodd");
+  }
+
+  function drawJack(index: number, dark: boolean): void {
+    const { out } = extra[index]!, { extras } = desk, jack = place.jacks[index]!, { cm } = place;
+    if (out < 0.01 || !extras.naturalWidth) return;
+    const which = side(jack), size = (110 / 96) * cm, back = (1 - Math.min(1, out)) * cm, off = dark ? cm * 0.22 : 0;
+    const picture = dark ? shadow(extras, 88, 22) : extras, cell = dark ? 22 : extras.naturalHeight;
+    paint.save();
+    if (dark) onDesk(); else outside(jack, DEPTH[which] * cm);
+    paint.drawImage(picture, which * cell, 0, cell, cell, jack.x - jack.out[0] * back - size / 2 + off, jack.y - jack.out[1] * back - size / 2 + off, size, size);
+    paint.restore();
   }
 
   function trace(points: Point[], dx: number, dy: number, lift = 0, from = 0, to = POINTS - 1): void {
@@ -365,24 +534,21 @@ export function wires(desk: Desk) {
   }
 
   function drawPlug({ plug: { a, b }, color, jack, flying, points }: Wire, dark: boolean): void {
-    const picture = dark ? shadow() : desk.plugs;
-    if (!picture || !desk.plugs.naturalWidth) return;
+    if (!desk.plugs.naturalWidth) return;
+    const picture = dark ? shadow(desk.plugs, 96, 46) : desk.plugs;
     const { cm } = place, w = cm * 1.604, h = cm * 4.604, seated = jack !== null, lift = seated ? cm * 0.75 : points[0]!.z;
     paint.save();
     if (seated && !dark) {
       // Whatever has gone into the jack is out of sight.
-      const mouth = place.jacks[jack]!;
-      if (!flying || Math.abs(a.x - mouth.x) < 6) { paint.beginPath(); paint.rect(0, -200, width, mouth.y + 200); paint.clip(); }
+      const mouth = place.jacks[jack]!, { x, y, out: [dx, dy] } = mouth;
+      if (!flying || Math.abs((a.x - x) * dy - (a.y - y) * dx) < 6) outside(mouth, 0);
     }
-    if (seated && dark) { paint.beginPath(); paint.rect(0, -200, width, place.jacks[jack]!.y + 200 + cm * 0.34); paint.clip(); }
-    const off = dark ? 2 + lift * 0.75 : 0;
-    paint.translate(a.x + off, a.y + off);
+    if (seated && dark) onDesk();
+    // Exactly as far as the shadow of its wire.
+    paint.translate(a.x + (dark ? thick() * 0.35 + lift * 0.8 : 0), a.y + (dark ? thick() * 0.45 + lift * 0.8 : 0));
     paint.rotate(Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2);
-    if (dark) paint.globalAlpha = 0.42;
     const sw = picture instanceof HTMLImageElement ? picture.naturalWidth / 6 : picture.width / 6, sh = picture instanceof HTMLImageElement ? picture.naturalHeight : picture.height;
-    // The collar ends 61% of the way down the picture; a sliver of it goes into the jack.
-    if (dark && seated) paint.drawImage(picture, color * sw, 0, sw, sh * 0.6, -w / 2, -h * 0.6, w, h * 0.6);
-    else paint.drawImage(picture, color * sw, 0, sw, sh, -w / 2, -h * 0.59, w, h);
+    paint.drawImage(picture, color * sw, 0, sw, sh, -w / 2, -h * 0.59, w, h);
     paint.restore();
   }
 
@@ -395,11 +561,20 @@ export function wires(desk: Desk) {
   function draw(now: number): void {
     paint.clearRect(0, 0, width, height);
     paint.lineCap = paint.lineJoin = "round";
-    const size = Math.max(4.5, place.cm * 0.21);
-    for (const wire of all) {
-      for (const [grow, alpha] of [[5, 0.07], [2.5, 0.1], [0, 0.17]] as const) { trace(wire.points, size * 0.35, size * 0.45, 0.8); stroke("#3d2000", size + grow, alpha); }
-      drawPlug(wire, true);
-    }
+    const size = thick();
+    const more = open > FIRST || extra.some(({ out }) => out > 0.01);
+    paint = shade;
+    paint.clearRect(0, 0, width, height);
+    paint.lineCap = paint.lineJoin = "round";
+    for (const [grow, alpha] of [[5, 0.2], [2.5, 0.4], [0, 1]] as const) for (const wire of all) { trace(wire.points, size * 0.35, size * 0.45, 0.8); stroke(SHADOW, size + grow, alpha); }
+    for (const wire of all) drawPlug(wire, true);
+    if (more) for (let i = FIRST; i < extra.length; i++) drawJack(i, true);
+    paint = sheet;
+    paint.globalAlpha = 0.38;
+    paint.drawImage(shade.canvas, 0, 0, width, height);
+    paint.globalAlpha = 1;
+
+    if (more) for (let i = FIRST; i < extra.length; i++) drawJack(i, false);
     for (const wire of all) {
       const { points } = wire, radius = size / 2;
       // The same beat runs down everyone's wire at the same moment.
@@ -440,11 +615,17 @@ export function wires(desk: Desk) {
   function tick(now: number): void {
     owed = Math.min(owed + now - before, STEP * 6);
     before = now;
+    if (movingUntil) {
+      follow();
+      if (now > movingUntil) movingUntil = 0;
+    }
     for (; owed >= STEP; owed -= STEP) { step(); strain(); }
     while (pulses.length && now - pulses[0]! > TRAVEL + 180) pulses.shift();
     draw(now);
-    const moving = grabs.size > 0 || pulses.length > 0 || all.some(({ points, flying, leaving, plug }) =>
-      flying || leaving || [plug.a, plug.b, ...points].some((p) => Math.abs(p.x - p.px) + Math.abs(p.y - p.py) > 0.03));
+    // A jack nobody needs goes back in, once it is empty.
+    extra.forEach((jack, i) => { if (jack.up && i >= open && !taken(i)) jack.up = false; });
+    const moving = movingUntil > 0 || extra.some(({ up, out }) => Math.abs(out - (up ? 1 : 0)) > 0.005) || grabs.size > 0 || pulses.length > 0 || all.some(({ points, flying, leaving, plug, calm }) =>
+      flying || leaving || calm < ASLEEP && [plug.a, plug.b, ...points].some((p) => Math.abs(p.x - p.px) + Math.abs(p.y - p.py) > 0.03));
     calm = moving ? 0 : calm + 1;
     frame = calm < 20 ? requestAnimationFrame(tick) : 0;
   }
@@ -488,6 +669,7 @@ export function wires(desk: Desk) {
     if (!grab) return;
     event.preventDefault();
     if (grab.wire && "stick" in grab && grab.wire.flying) { grab.wire.flying = false; grab.wire.jack = null; }
+    if (grab.wire) grab.wire.calm = 0;
     grabs.set(event.pointerId, grab);
     desktop.setPointerCapture(event.pointerId);
     desktop.classList.add("holding");
@@ -512,10 +694,11 @@ export function wires(desk: Desk) {
     if (speed < 7 || still.matches) return;
     const push = Math.min(2.2, speed / 14) / speed;
     let touched = false;
-    for (const { points, segment } of all) for (const p of points.slice(1, -1)) {
+    for (const wire of all) for (const p of wire.points.slice(1, -1)) {
       const t = Math.min(1, Math.max(0, ((p.x - x) * -dx + (p.y - y) * -dy) / (speed * speed)));
-      if (Math.hypot(p.x - (x - dx * t), p.y - (y - dy * t)) > segment) continue;
+      if (Math.hypot(p.x - (x - dx * t), p.y - (y - dy * t)) > wire.segment) continue;
       p.px -= dx * push; p.py -= dy * push;
+      wire.calm = 0;
       touched = true;
     }
     if (touched) wake();
@@ -537,26 +720,39 @@ export function wires(desk: Desk) {
   desktop.addEventListener("pointerup", release);
   desktop.addEventListener("pointercancel", release);
 
+  /** From the far end of a wire to its plug's tail, once that sits in this jack. */
+  function span({ points, plug }: Wire, jack: number): number {
+    const { x, y, out } = place.jacks[jack]!, end = points[POINTS - 1]!;
+    return Math.hypot(x + out[0] * plug.length - end.x, y + out[1] * plug.length - end.y);
+  }
+
   function insert(wire: Wire, jack: number): void {
+    // Whatever the plug can be carried to, the wire can reach.
+    wire.segment = Math.max(wire.segment, (span(wire, jack) * 1.12 + place.cm * 2.5) / (POINTS - 1));
     wire.jack = jack;
     wire.flying = true;
+    wire.calm = wire.wait = 0;
     if (still.matches) {
-      const { x, y } = place.jacks[jack]!;
+      const { x, y, out } = place.jacks[jack]!;
       Object.assign(wire.plug.a, point(x, y));
-      Object.assign(wire.plug.b, point(x, y - wire.plug.length));
+      Object.assign(wire.plug.b, point(x + out[0] * wire.plug.length, y + out[1] * wire.plug.length));
       seat(wire);
     }
     wake();
   }
-  /** Someone else's plug finds its own way back, once they have noticed. */
+  /** Someone else's plug finds its own way back, once they have noticed. With their jack stolen, they come in again elsewhere. */
   function home(wire: Wire): void {
     setTimeout(() => {
       if (wire.jack !== null || wire.leaving || [...grabs.values()].some((grab) => grab.wire === wire)) return;
-      const jack = place.jacks.findIndex((_, i) => !taken(i));
-      if (jack >= 0) insert(wire, jack);
+      const near = [wire.seat!, ...place.jacks.keys()].find((i) => free(i) && span(wire, i) < wire.segment * (POINTS - 1));
+      if (near !== undefined) return insert(wire, near);
+      Object.assign(wire, { leaving: true, calm: 0, wait: 0 });
+      all.unshift(theirs(wire.who, still.matches));
+      wake();
     }, 700);
   }
 
+  let leaving: ReturnType<typeof setTimeout> | undefined;
   let resized: ReturnType<typeof setTimeout> | undefined;
   new ResizeObserver(() => {
     if (Math.abs(canvas.clientWidth - width) < 1 && Math.abs(canvas.clientHeight - height) < 1) return;
@@ -565,6 +761,7 @@ export function wires(desk: Desk) {
   }).observe(canvas);
   document.addEventListener("visibilitychange", wake);
   desk.plugs.addEventListener("load", wake);
+  desk.extras.addEventListener("load", wake);
   arrange();
 
   return {
@@ -573,14 +770,40 @@ export function wires(desk: Desk) {
       const you = mine();
       if (you.jack !== null) return;
       quiet = true;
-      const jack = taken(place.home) ? place.jacks.findIndex((_, i) => !taken(i)) : place.home;
+      const jack = taken(place.home) ? place.jacks.findIndex((_, i) => free(i)) : place.home;
       insert(you, jack);
     },
-    /** One wire for each other listener, up to the number of jacks left. */
+    /** One wire for each other listener. When the jacks run out, the player grows more, all the way round. */
     others(count: number): void {
-      const wanted = Array.from({ length: Math.min(count, place.jacks.length - 1) }, (_, i) => String(i));
-      for (const wire of all) if (wire.who !== "you" && !wanted.includes(wire.who) && !wire.leaving) { wire.leaving = true; wire.jack = null; wire.flying = false; }
-      for (const who of wanted) if (!all.some((wire) => wire.who === who && !wire.leaving)) all.unshift(theirs(who, still.matches || !ready));
+      const wanted = Math.min(count, place.jacks.length - 1), at = still.matches || !ready;
+      open = Math.max(FIRST, wanted + 1);
+      if (open > FIRST && !desk.extras.src) desk.extras.src = desk.extras.dataset.late!;
+      clearTimeout(leaving);
+      const move = () => {
+        if (level === crowding()) return;
+        if (at) return arrange();
+        desk.makeRoom(level = crowding(), true);
+        movingUntil = performance.now() + 900;
+        wake();
+      };
+      if (!ready) arrange();
+      else if (crowding() > level) move();
+      else leaving = setTimeout(move, 6000); // they may be back
+      for (const wire of all) {
+        if (wire.who === "you" || Number(wire.who) < wanted || wire.leaving) continue;
+        Object.assign(wire, { leaving: true, jack: null, flying: false, calm: 0, wait: 0, slide: undefined });
+      }
+      let late = 0;
+      for (let i = 0; i < wanted; i++) {
+        if (all.some((wire) => wire.who === String(i) && !wire.leaving)) continue;
+        const wire = theirs(String(i), at);
+        if (at) raise(wire.jack!);
+        else wire.wait = 1 + 9 * late++;
+        all.unshift(wire);
+      }
+      for (let i = FIRST; i < open; i++) if (!taken(i)) raise(i);
+      if (at) for (const jack of extra) jack.out = jack.up ? 1 : 0;
+      if (!ready) settle();
       ready = true;
       wake();
     },

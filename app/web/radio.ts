@@ -1,5 +1,5 @@
 import type { ClientMessage, QueuedTrack, ServerMessage, State, Track } from "../state";
-import { wires } from "./wires";
+import { type Jack, wires } from "./wires";
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 const audio = $<HTMLAudioElement>("audio");
@@ -202,17 +202,38 @@ function spin(on: boolean): void {
 const player = $("player");
 let protest = "";
 
+/** Every place a jack can be, in the order they open: the top, down both sides, then along the bottom until they meet. */
+const JACKS: Jack[] = [
+  ...[0, 1, 2, 3, 4, 5, -1, -2, -3, -4].map((i) => ({ x: 672 + i * 97.9, y: 102, out: [0, -1] as const, along: (i + 4) / 9 })),
+  ...Array.from({ length: 12 }, (_, i) => [{ x: 75, out: [-1, 0] as const }, { x: 1307, out: [1, 0] as const }].map((side) => ({ ...side, y: 301 + i * 93.5, along: i / 11 }))).flat(),
+  ...[0, 9, 1, 8, 2, 7, 3, 6, 4, 5].map((i) => ({ x: 250 + i * 97.9, y: 1530, out: [0, 1] as const, along: i / 9 })),
+];
+/** What the radio thinks of that many other listeners. */
+const CROWD: [number, string][] = [
+  [6, "Out of jacks. We've drilled another one."], [10, "Top's full. Try the sides."], [22, "This was sold as a personal stereo."],
+  [34, "Now the bottom. Nobody pick it up."], [44, "That's every jack we could fit. The rest of you, share."],
+];
+let crowd = Infinity;
+
 const cords = wires({
-  canvas: $<HTMLCanvasElement>("wires"), headphones: $("phones"), note: $("note"), plugs: $<HTMLImageElement>("plugs"),
+  canvas: $<HTMLCanvasElement>("wires"), headphones: $("phones"), note: $("note"), plugs: $<HTMLImageElement>("plugs"), extras: $<HTMLImageElement>("jacks"),
   layout() {
     const desk = $("desk").getBoundingClientRect(), box = player.getBoundingClientRect(), rest = $("rest").getBoundingClientRect(), unit = box.width / 1498;
-    const [left, top] = [box.left - desk.left, box.top - desk.top];
+    const [left, top] = [box.left - desk.left, box.top - desk.top], narrow = rest.left < box.left + box.width / 2;
     return {
-      jacks: Array.from({ length: 6 }, (_, i) => ({ x: left + (672 + i * 97.9) * unit, y: top + 102 * unit })),
+      jacks: JACKS.map((jack) => ({ ...jack, x: left + jack.x * unit, y: top + jack.y * unit })),
       cm: 96 * unit,
+      body: { x: left + 116 * unit, y: top + 133 * unit, width: 1151 * unit, height: 1387 * unit, radius: 80 * unit },
       phones: { x: rest.left - desk.left, y: rest.top - desk.top, width: rest.width },
-      home: rest.left > box.left + box.width / 2 ? 5 : 0,
+      home: narrow ? 0 : 5, narrow,
     };
+  },
+  makeRoom(level, smoothly) {
+    const { classList } = document.documentElement;
+    classList.toggle("making-room", smoothly);
+    classList.toggle("crowded", level > 0);
+    classList.toggle("packed", level > 1);
+    if (smoothly) clack(0.5, 0.5);
   },
   onPlug: (inserted) => press(inserted),
   onYank() {
@@ -233,6 +254,9 @@ function showListeners(): void {
     : !playing ? (listeners ? `${people(listeners)} listening. Plug in!` : "Nobody's plugged in yet")
     : others > 0 ? `You and ${people(others)} listening` : "Just you, for now");
   cords.others(others);
+  const joke = CROWD.findLast(([from]) => others >= from && crowd < from);
+  if (joke) say(joke[1]);
+  crowd = crowd === Infinity ? others : Math.max(crowd, others);
 }
 
 // ---------- sound of the keys ----------
