@@ -1,256 +1,91 @@
-import type { Database } from "bun:sqlite";
-import type { FileSink, ServerWebSocket } from "bun";
-import type { ProviderClientMessage, ProviderServerMessage, ProviderStatus } from "./types";
-import { CACHE_MAX_BYTES, DOWNLOAD_DIR, PROVIDER_MODE, PROVIDER_TOKEN } from "./config";
-import {
-  removeFromQueueByTrackId,
-  updateTrackMetadataBySourceId,
-  updateTrackFilePathBySourceId,
-  getTrackBySourceId,
-  insertTrack,
-  getQueue,
-} from "./db/queries";
-import { refreshQueue } from "./queue";
-import { pruneDownloads } from "./cache";
-import { mediasoupHandler } from "./mediasoup";
-import { join } from "path";
+import type { ServerWebSocket } from "bun";
+import { describeTrack } from "./db";
+import { broadcast } from "./listeners";
+import { appendIncoming, beginIncoming, cached, endIncoming, incoming, pruneCache } from "./songs";
+import { dropSong, nowPlaying, queue, trackChanged } from "./station";
 
+/**
+ * The downloader keeps no state the server depends on. The server asks for one song at a
+ * time, from the first byte it is missing, and asks again whenever a downloader connects.
+ */
 export interface ProviderData {
   role: "provider";
-  token?: string;
-  connectedAt: number;
+  seen: number;
+}
+type Provider = ServerWebSocket<ProviderData>;
+
+type Message =
+  | { type: "pong" }
+  | { type: "info"; title: string; uploader: string | null; duration_sec: number | null }
+  | { type: "done"; size: number }
+  | { type: "error"; message: string };
+
+let provider: Provider | null = null;
+
+export const providerStatus = () => ({ type: "provider_status", ready: provider !== null });
+
+function setProvider(next: Provider | null): void {
+  provider?.terminate();
+  provider = next;
+  broadcast(providerStatus());
 }
 
-interface ProviderUploadState {
-  sourceId: string;
-  filePath: string;
-  writer: FileSink;
+setInterval(() => {
+  if (!provider) return;
+  if (Date.now() - provider.data.seen > 8000) setProvider(null); // cut off without a goodbye
+  else provider.send('{"type":"ping"}');
+}, 2000);
+
+export function openProvider(ws: Provider): void {
+  setProvider(ws); // the newest connection wins, so a dead one can't block recovery
+  console.log("[provider] connected");
+  if (incoming) ask();
+  else requestNext();
 }
 
-let dbRef: Database | null = null;
-let providerSocket: ServerWebSocket<ProviderData> | null = null;
-let providerReady = false;
-const pendingSourceIds = new Set<string>();
-let statusListener: ((status: ProviderStatus) => void) | null = null;
-let errorListener: ((payload: { sourceId: string; message: string }) => void) | null = null;
-// AIDEV-NOTE: Provider upload is streamed over WebSocket; single in-flight upload to avoid interleaving.
-let activeUpload: ProviderUploadState | null = null;
-
-const SOURCE_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
-
-export function initProvider(db: Database): void {
-  dbRef = db;
+export function closeProvider(ws: Provider): void {
+  if (ws !== provider) return;
+  console.log("[provider] disconnected");
+  setProvider(null);
 }
 
-export function setProviderStatusListener(
-  listener: (status: ProviderStatus) => void
-): void {
-  statusListener = listener;
+function ask(): void {
+  if (incoming) provider?.send(JSON.stringify({ type: "need", id: incoming.id, offset: incoming.bytes }));
 }
 
-export function setProviderErrorListener(
-  listener: (payload: { sourceId: string; message: string }) => void
-): void {
-  errorListener = listener;
+/** Starts on the first queued song we don't have, unless one is already on its way. */
+export function requestNext(): void {
+  if (incoming) return;
+  const song = queue.find((queued) => !cached.has(queued.source_id));
+  if (!song) return;
+  beginIncoming(song.source_id);
+  ask();
 }
 
-export function getProviderStatus(): ProviderStatus {
-  return {
-    type: "provider_status",
-    connected: Boolean(providerSocket),
-    ready: providerReady,
-    mode: PROVIDER_MODE === "external" ? "external" : "local",
-  };
-}
+export function onProviderMessage(ws: Provider, data: string | Uint8Array): void {
+  if (ws !== provider) return;
+  ws.data.seen = Date.now();
+  if (typeof data !== "string") return appendIncoming(data);
 
-function notifyStatus(): void {
-  statusListener?.(getProviderStatus());
-}
+  const message = JSON.parse(data) as Message;
+  if (message.type === "pong" || !incoming) return;
+  const { id, bytes } = incoming;
 
-export function canUseExternalProvider(): boolean {
-  return PROVIDER_MODE === "external" && providerReady;
-}
-
-export function registerProviderSocket(ws: ServerWebSocket<ProviderData>): void {
-  if (providerSocket) {
-    ws.close(4090, "provider already connected");
+  if (message.type === "info") {
+    describeTrack(id, message.title, message.uploader, message.duration_sec);
+    trackChanged(id);
     return;
   }
 
-  providerSocket = ws;
-  providerReady = false;
-  notifyStatus();
-}
-
-export function unregisterProviderSocket(ws: ServerWebSocket<ProviderData>): void {
-  if (providerSocket && providerSocket === ws) {
-    providerSocket = null;
-    providerReady = false;
-    pendingSourceIds.clear();
-    if (activeUpload) {
-      void activeUpload.writer.end();
-      void Bun.file(activeUpload.filePath).delete();
-      activeUpload = null;
-    }
-    notifyStatus();
+  const error = message.type === "error" ? message.message : bytes === message.size ? null : "Download was incomplete";
+  endIncoming(error === null);
+  if (error === null) {
+    const playing = nowPlaying();
+    pruneCache(new Set([id, ...queue.map((song) => song.source_id), ...(playing ? [playing.source_id] : [])]));
+  } else {
+    console.error(`[provider] ${id}: ${error}`);
+    dropSong(id);
+    broadcast({ type: "queue_error", source_id: id, message: error });
   }
-}
-
-export function handleProviderMessage(
-  ws: ServerWebSocket<ProviderData>,
-  message: ProviderClientMessage
-): void {
-  if (PROVIDER_MODE !== "external") {
-    ws.close(4002, "provider mode disabled");
-    return;
-  }
-
-  if (message.type === "hello") {
-    if (!PROVIDER_TOKEN || message.token !== PROVIDER_TOKEN) {
-      ws.close(4001, "unauthorized");
-      return;
-    }
-    providerReady = true;
-    notifyStatus();
-    return;
-  }
-
-  if (!providerReady) return;
-  if (!dbRef) return;
-
-  switch (message.type) {
-    case "upload_start": {
-      if (!SOURCE_ID_RE.test(message.source_id)) {
-        ws.close(4003, "invalid source id");
-        return;
-      }
-      if (activeUpload) {
-        ws.close(4100, "upload already in progress");
-        return;
-      }
-      const filePath = join(DOWNLOAD_DIR, `${message.source_id}.mp3`);
-      const writer = Bun.file(filePath).writer();
-      writer.start({ highWaterMark: 1024 * 1024 });
-      activeUpload = {
-        sourceId: message.source_id,
-        filePath,
-        writer,
-      };
-      return;
-    }
-    case "upload_end": {
-      void finalizeUpload(message.source_id);
-      return;
-    }
-    case "track_info": {
-      const existing = getTrackBySourceId(dbRef, "youtube", message.source_id);
-      if (existing) {
-        updateTrackMetadataBySourceId(dbRef, "youtube", message.source_id, {
-          title: message.title,
-          uploader: message.uploader ?? null,
-          duration_sec: message.duration_sec ?? null,
-          source_url: message.source_url,
-        });
-      } else {
-        insertTrack(dbRef, {
-          source: "youtube",
-          source_id: message.source_id,
-          source_url: message.source_url,
-          title: message.title,
-          uploader: message.uploader ?? null,
-          duration_sec: message.duration_sec ?? null,
-          file_path: null,
-        });
-      }
-      refreshQueue(dbRef);
-      return;
-    }
-    case "track_uploaded": {
-      pendingSourceIds.delete(message.source_id);
-      return;
-    }
-    case "track_error": {
-      pendingSourceIds.delete(message.source_id);
-      const track = getTrackBySourceId(dbRef, "youtube", message.source_id);
-      if (track) {
-        removeFromQueueByTrackId(dbRef, track.id);
-        refreshQueue(dbRef);
-      }
-      errorListener?.({
-        sourceId: message.source_id,
-        message: message.message,
-      });
-      return;
-    }
-  }
-}
-
-export function requestTrackFromProvider(
-  sourceId: string,
-  url: string
-): boolean {
-  if (!providerSocket || !providerReady) return false;
-  if (pendingSourceIds.has(sourceId)) return true;
-
-  const requestId = crypto.randomUUID();
-  const message: ProviderServerMessage = {
-    type: "request_track",
-    request_id: requestId,
-    source_id: sourceId,
-    url,
-  };
-
-  pendingSourceIds.add(sourceId);
-  providerSocket.send(JSON.stringify(message));
-  return true;
-}
-
-export function updateTrackFileFromUpload(
-  sourceId: string,
-  filePath: string
-): void {
-  if (!dbRef) return;
-  updateTrackFilePathBySourceId(dbRef, "youtube", sourceId, filePath);
-  refreshQueue(dbRef);
-}
-
-export function handleProviderBinaryChunk(
-  ws: ServerWebSocket<ProviderData>,
-  message: ArrayBuffer | Uint8Array
-): void {
-  if (!providerReady) return;
-  if (!activeUpload) {
-    ws.close(4101, "upload not started");
-    return;
-  }
-
-  const chunk = message instanceof Uint8Array ? message : new Uint8Array(message);
-  activeUpload.writer.write(chunk);
-}
-
-async function finalizeUpload(sourceId: string): Promise<void> {
-  if (!activeUpload) return;
-  if (activeUpload.sourceId !== sourceId) return;
-
-  const upload = activeUpload;
-  activeUpload = null;
-
-  await upload.writer.end();
-
-  const file = Bun.file(upload.filePath);
-  if (!(await file.exists())) return;
-  const size = (await file.stat()).size;
-  if (size === 0) {
-    await file.delete();
-    return;
-  }
-
-  updateTrackFileFromUpload(sourceId, upload.filePath);
-
-  if (!dbRef) return;
-  const queue = getQueue(dbRef);
-  const protectedIds = new Set<string>(queue.map((item) => item.source_id));
-  const nowPlaying = mediasoupHandler.getCurrentTrack();
-  if (nowPlaying) protectedIds.add(nowPlaying.source_id);
-  await pruneDownloads(dbRef, CACHE_MAX_BYTES, protectedIds);
+  requestNext();
 }
