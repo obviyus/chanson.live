@@ -1,9 +1,9 @@
 import type { State } from "../state";
 
-const web = (name: string) => new URL(`../web/${name}`, import.meta.url).pathname;
+const web = (name: string) => `app/web/${name}`;
 
 /** Addresses change with the content, so browsers can keep the files forever. */
-const files = [...new Bun.Glob("*.{woff2,webp,svg,jpg,png}").scanSync(web(""))];
+const files = [...new Bun.Glob("*.{woff2,avif,svg,jpg,png}").scanSync(web(""))];
 const versions = await Promise.all(files.map(async (name) =>
   [`/${name}`, `/${name}?${Bun.hash(await Bun.file(web(name)).bytes()).toString(36)}`] as const));
 const versioned = (html: string) => versions.reduce((text, [from, to]) => text.replaceAll(from, to), html);
@@ -11,7 +11,7 @@ const versioned = (html: string) => versions.reduce((text, [from, to]) => text.r
 /** Styles and script go inside the page, so one request is enough to use it. */
 async function build(name: "radio" | "admin") {
   const { outputs } = await Bun.build({
-    entrypoints: [web(`${name}.css`), web(`${name}.ts`)], minify: true, external: ["*.woff2", "*.webp"],
+    entrypoints: [web(`${name}.css`), web(`${name}.ts`)], minify: true, external: ["*.woff2", "*.avif"],
   });
   const text = async (type: string) => (await outputs.find((output) => output.type.startsWith(type))!.text()).trim();
   const [css, js, html] = await Promise.all([text("text/css"), text("text/javascript"), Bun.file(web(`${name}.html`)).text()]);
