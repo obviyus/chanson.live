@@ -63,7 +63,7 @@ async function until(what: string, check: () => unknown, ms = 15_000): Promise<v
 const state = async () => (await fetch(`${base}/api/state`)).json() as Promise<State>;
 const playing = async () => (await state()).track?.source_id ?? null;
 const ready = async (value: boolean) => (await state()).ready === value;
-const request = (name: string) => fetch(`${base}/api/queue`, { method: "POST", body: JSON.stringify({ url: watch(name), requested_by: "Listener" }) });
+const request = (name: string) => fetch(`${base}/api/queue`, { method: "POST", body: JSON.stringify({ url: watch(name) }) });
 const skip = () => fetch(`${base}/api/skip`, { method: "POST" });
 const saved = (name: string) => Bun.file(join(dir, "downloads", `${id(name)}.webm`));
 

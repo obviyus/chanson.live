@@ -1,4 +1,3 @@
-import { normalizeYouTubeUrl } from "../youtube";
 import type { State } from "../state";
 import { ADMIN_TOKEN, PORT, PROVIDER_TOKEN } from "./config";
 import { addToBlacklist, ensureTrack, getBlacklist, getTrack, isBlacklisted, removeFromBlacklist } from "./db";
@@ -11,7 +10,12 @@ import { dropSong, enqueue, nextPacket, nowPlaying, queue, skip } from "./statio
 
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
 const state = (): State => ({ ...nowPlaying(), queue, listeners: listenerCount(), ready: providerReady() });
-const readJson = (req: Request) => req.json().catch(() => ({})) as Promise<Record<string, string | undefined>>;
+
+/** The video a request is about: an id, or a link to it. */
+async function videoId(req: Request): Promise<string | undefined> {
+  const { url } = await req.json().catch(() => ({})) as { url?: string };
+  return url?.trim().match(/^(?:https?:\/\/(?:[\w-]+\.)*(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)))?([\w-]{11})(?:[?&#/]|$)/)?.[1];
+}
 
 function hasToken(req: Request, token: string): boolean {
   return token !== "" && req.headers.get("Authorization") === `Bearer ${token}`;
@@ -22,41 +26,31 @@ function admin<R extends Request>(handler: (req: R) => Response | Promise<Respon
 }
 
 async function requestSong(req: Request): Promise<Response> {
-  const { url, requested_by } = await readJson(req);
-  const video = normalizeYouTubeUrl(url ?? "");
-  if (!video) return fail("That's not a YouTube video link. Paste a link to a video and try again.");
-  if (isBlacklisted(video.id)) return fail("That song's banned from this station. Try requesting something else.");
-  if (!cached.has(video.id) && !providerReady()) return fail("Can't fetch new songs right now. Request one played before, or try again later.");
-  const track = ensureTrack(video.id, video.url);
-  enqueue(track, requested_by ?? null);
+  const id = await videoId(req);
+  if (!id) return fail("That's not a YouTube video link. Paste a link to a video and try again.");
+  if (isBlacklisted(id)) return fail("That song's banned from this station. Try requesting something else.");
+  if (!cached.has(id) && !providerReady()) return fail("Can't fetch new songs right now. Request one played before, or try again later.");
+  const track = ensureTrack(id);
+  enqueue(track);
   requestNext();
   return Response.json({ ok: true, track });
 }
 
 async function blacklistSong(req: Request): Promise<Response> {
-  const { url, source_id, reason } = await readJson(req);
-  const video = normalizeYouTubeUrl(url?.trim() || source_id || "");
-  if (!video) return fail("That's not a YouTube link or video ID.");
-  const entry = addToBlacklist(video.id, url ? video.url : null, reason?.trim() || null);
-  dropSong(video.id);
-  return Response.json({ ok: true, entry });
+  const id = await videoId(req);
+  if (!id) return fail("That's not a YouTube link or video ID.");
+  addToBlacklist(id);
+  dropSong(id);
+  return Response.json({ ok: true });
 }
 
 function listCache(): Response {
-  const blacklist = new Set(getBlacklist().map((entry) => entry.source_id));
-  return Response.json({
-    items: listCached().map((file) => {
-      const track = getTrack(file.source_id);
-      return {
-        ...file,
-        source_url: track?.source_url ?? null,
-        title: track?.title ?? "Unknown",
-        uploader: track?.uploader ?? null,
-        duration_sec: track?.duration_sec ?? null,
-        blacklisted: blacklist.has(file.source_id),
-      };
-    }),
+  const blacklist = new Set(getBlacklist());
+  const items = listCached().map(({ source_id, size_bytes }) => {
+    const { title = "Unknown", uploader = null } = getTrack(source_id) ?? {};
+    return { source_id, size_bytes, title, uploader, blacklisted: blacklist.has(source_id) };
   });
+  return Response.json({ items });
 }
 
 type SocketData = ListenerData | ProviderData;

@@ -6,7 +6,6 @@ const KEY = "chanson-admin-token";
 
 interface Song { source_id: string; title: string; uploader: string | null }
 interface Cached extends Song { size_bytes: number; blacklisted: boolean }
-interface Blocked { source_id: string; reason: string | null }
 
 async function call<T>(path: string, method = "GET", body?: object): Promise<T> {
   const response = await fetch(`/api/${path}`, {
@@ -29,21 +28,21 @@ function row(id: string, title: string, detail: string, action: string, onclick:
   return item;
 }
 
-const block = (song: { url?: string; source_id?: string; reason?: string }) => () => call("admin/blacklist", "POST", song);
+const block = (url: string) => () => call("admin/blacklist", "POST", { url });
 
 async function refresh(): Promise<void> {
   const [{ queue }, { items }, { blacklist }] = await Promise.all([
-    call<State>("state"), call<{ items: Cached[] }>("admin/cache"), call<{ blacklist: Blocked[] }>("admin/blacklist"),
+    call<State>("state"), call<{ items: Cached[] }>("admin/cache"), call<{ blacklist: string[] }>("admin/blacklist"),
   ]);
   $("login").hidden = true;
   $("cabinet").hidden = false;
-  const songRow = (song: Song, detail: string) => row(song.source_id, song.title, detail, "Block", block({ source_id: song.source_id }));
+  const songRow = (song: Song, detail: string) => row(song.source_id, song.title, detail, "Block", block(song.source_id));
   $("queue").replaceChildren(...queue.map((song) => songRow(song, song.uploader ?? "")));
   $("cache").replaceChildren(...items.filter((song) => !song.blacklisted)
     .map((song) => songRow(song, `${song.uploader ?? "Unknown"}, ${(song.size_bytes / 1e6).toFixed(1)} MB`)));
   const names = new Map(items.map((song) => [song.source_id, song.title]));
-  $("blocked").replaceChildren(...blacklist.map(({ source_id, reason }) =>
-    row(source_id, names.get(source_id) ?? source_id, reason ?? "", "Unblock", () => call(`admin/blacklist/${source_id}`, "DELETE"))));
+  $("blocked").replaceChildren(...blacklist.map((id) =>
+    row(id, names.get(id) ?? id, "", "Unblock", () => call(`admin/blacklist/${id}`, "DELETE"))));
 }
 
 /** Runs an action, then shows the cabinet as it now is, or what went wrong. */
@@ -66,6 +65,6 @@ $<HTMLFormElement>("login").onsubmit = (event) => {
 };
 $<HTMLFormElement>("block").onsubmit = async (event) => {
   event.preventDefault();
-  if (await attempt(block({ url: value("link"), reason: value("reason") }))) (event.target as HTMLFormElement).reset();
+  if (await attempt(block(value("link")))) (event.target as HTMLFormElement).reset();
 };
 if (localStorage.getItem(KEY)) void attempt();

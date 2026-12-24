@@ -31,8 +31,8 @@ function refreshQueue(): void {
   broadcast({ queue });
 }
 
-export function enqueue(track: Track, requestedBy: string | null): void {
-  addToQueue(track.id, requestedBy);
+export function enqueue(track: Track): void {
+  addToQueue(track.id);
   refreshQueue();
 }
 
@@ -74,11 +74,10 @@ function startRequest(): boolean {
   skip();
   removeFromQueue(song.queue_id);
   refreshQueue();
-  return start(song, song.requested_by);
+  return start(song, true);
 }
 
-function start(track: Track, requestedBy?: string | null): boolean {
-  const isRequest = requestedBy !== undefined;
+function start(track: Track, isRequest: boolean): boolean {
   try {
     playing = { track, isRequest, audio: new OpusFile(playablePath(track.source_id)!), stalled: 0, startedAt: performance.now() };
   } catch (error) {
@@ -86,7 +85,7 @@ function start(track: Track, requestedBy?: string | null): boolean {
     deleteSong(track.source_id);
     return false;
   }
-  addToHistory(track.id, requestedBy ?? null, isRequest ? "manual" : "fallback");
+  addToHistory(track.id, isRequest ? "manual" : "fallback");
   return true;
 }
 
@@ -123,7 +122,7 @@ function startRotation(): boolean {
   }
   for (let id = rotation.pop(); id; id = rotation.pop()) {
     const track = cached.has(id) && !isBlacklisted(id) && getTrack(id);
-    if (track && start(track)) return true;
+    if (track && start(track, false)) return true;
   }
   return false;
 }

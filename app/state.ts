@@ -1,7 +1,6 @@
 export interface Track {
   id: number;
   source_id: string;
-  source_url: string;
   title: string;
   uploader: string | null;
   /** Unknown until the downloader has looked the song up. */
@@ -10,7 +9,6 @@ export interface Track {
 
 export interface QueuedTrack extends Track {
   queue_id: number;
-  requested_by: string | null;
 }
 
 /** Everything the page shows. Sent whole on arrival, then only the parts that change. */
