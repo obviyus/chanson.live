@@ -1,6 +1,7 @@
 services:
   chanson:
     build: .
+    init: true # stops at once, not after ten seconds
     network_mode: host # WebRTC needs its UDP ports
     env_file: .env
     volumes:
