@@ -11,7 +11,7 @@
     "test": "bun check && bun check -p app/web && bun lint && bun test"
   },
   "dependencies": {
-    "mediasoup": "3.34.1"
+    "mediasoup": "3.40.0"
   },
   "devDependencies": {
     "@types/bun": "1.5.0"
