@@ -66,6 +66,9 @@ const request = (name: string) => fetch(`${base}/api/queue`, { method: "POST", b
 const skip = () => fetch(`${base}/api/skip`, { method: "POST" });
 const saved = (name: string) => Bun.file(join(dir, "downloads", `${id(name)}.webm`));
 
+const waiting = async (): Promise<string[]> => (await get("/api/queue")).queue.map((song: { source_id: string }) => song.source_id);
+/** Playing because it was requested: the shuffled rotation may pick the same song. */
+const started = async (name: string) => (await playing()) === id(name) && !(await waiting()).includes(id(name));
 const isIntact = async (name: string) => Buffer.from(await saved(name).arrayBuffer()).equals(song);
 
 beforeAll(async () => {
@@ -128,7 +131,7 @@ test("cached songs play when nothing is requested, and old MP3s are ignored", as
 test("new songs are refused while the downloader is away, cached ones are not", async () => {
   expect(await (await request("first")).json()).toEqual({ error: "Audio provider offline" });
   expect((await request("filler")).ok).toBe(true);
-  await until("queue drained", async () => (await get("/api/queue")).queue.length === 0);
+  await until("queue drained", async () => (await waiting()).length === 0);
   await skip();
 });
 
@@ -140,7 +143,7 @@ test("a request interrupts filler and plays before its download ends", async () 
   downloader = startDownloader();
   await until("downloader", () => ready(true));
   await request("slow1");
-  await until("song", async () => (await playing()) === id("slow1"));
+  await until("song", () => started("slow1"));
   expect(await saved("slow1").exists()).toBe(false);
   expect((await get("/api/now-playing")).now_playing).toMatchObject({ title: `Song ${id("slow1")}`, uploader: "Channel", duration_sec: 60 });
   await until("file", () => saved("slow1").exists());
@@ -152,7 +155,7 @@ test("a refused first attempt carries on with the second without damage", async 
   await request("refused");
   await until("file", () => saved("refused").exists());
   expect(await isIntact("refused")).toBe(true);
-  await until("song", async () => (await playing()) === id("refused"));
+  await until("song", () => started("refused"));
   await skip();
 });
 
@@ -168,7 +171,7 @@ test("songs that cannot be downloaded leave the queue with a reason", async () =
   await request("live");
   await until("both errors", () => errors.length === 2);
   expect(errors).toEqual([[id("gone"), "ERROR: Video unavailable"], [id("live"), "Live videos are not supported"]]);
-  expect((await get("/api/queue")).queue).toEqual([]);
+  expect(await waiting()).toEqual([]);
   ws.close();
 });
 
@@ -180,7 +183,7 @@ test("a blocked song leaves the queue and cannot be requested", async () => {
   expect((await fetch(`${base}/api/admin/blacklist`)).status).toBe(401);
   await fetch(`${base}/api/admin/blacklist/${id("blocked")}`, { method: "DELETE", headers });
   expect((await request("blocked")).ok).toBe(true);
-  await until("file", () => saved("blocked").exists());
+  await until("song", () => started("blocked"));
   await skip();
 });
 
@@ -190,11 +193,11 @@ test("the station keeps playing when the downloader dies", async () => {
   downloader.kill("SIGKILL");
   await until("offline", () => ready(false));
   await request("refused");
-  await until("cached request", async () => (await playing()) === id("refused"));
-  expect((await get("/api/queue")).queue.map((song: { source_id: string }) => song.source_id)).toEqual([id("slowwait")]);
+  await until("cached request", () => started("refused"));
+  expect(await waiting()).toEqual([id("slowwait")]);
   await skip();
   downloader = startDownloader();
-  await until("waiting song", async () => (await playing()) === id("slowwait"));
+  await until("waiting song", () => started("slowwait"));
 
   // In the middle of its song: what has arrived is played, then the station moves on.
   downloader.kill("SIGKILL");
@@ -223,7 +226,7 @@ test("downloads survive cuts, a dead downloader and a server restart", async () 
   await until("downloader", () => ready(true));
 
   await request("slowcut");
-  await until("song", async () => (await playing()) === id("slowcut"));
+  await until("song", () => started("slowcut"));
   for (const socket of sockets) socket.destroy();
   await until("cut noticed", () => ready(false));
   await until("reconnected", () => ready(true));
@@ -239,7 +242,7 @@ test("downloads survive cuts, a dead downloader and a server restart", async () 
   server.kill("SIGKILL");
   await server.exited;
   server = startServer();
-  await until("song after restart", async () => (await playing()) === id("slownext"), 20_000);
+  await until("song after restart", () => started("slownext"), 20_000);
   await until("file", () => saved("slownext").exists());
   expect(await isIntact("slownext")).toBe(true);
   proxy.close();
