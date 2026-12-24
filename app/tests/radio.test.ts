@@ -64,7 +64,9 @@ const state = async () => (await fetch(`${base}/api/state`)).json() as Promise<S
 const playing = async () => (await state()).track?.source_id ?? null;
 const ready = async (value: boolean) => (await state()).ready === value;
 const request = (name: string) => fetch(`${base}/api/queue`, { method: "POST", body: JSON.stringify({ url: watch(name) }) });
-const skip = () => fetch(`${base}/api/skip`, { method: "POST" });
+const asAdmin = (path: string, method = "GET", body?: unknown) =>
+  fetch(`${base}/api/admin${path}`, { method, headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(body) });
+const skip = () => asAdmin("/skip", "POST");
 const saved = (name: string) => Bun.file(join(dir, "downloads", `${id(name)}.webm`));
 
 const waiting = async (): Promise<string[]> => (await state()).queue.map((song) => song.source_id);
@@ -205,16 +207,39 @@ test("the page carries the current song, safely", async () => {
   expect(html).not.toMatch(/\/[\w-]+\.(avif|woff2)["')]/);
 });
 
-test("a blocked song leaves the queue and cannot be requested", async () => {
-  const headers = { Authorization: `Bearer ${TOKEN}` };
-  const block = await fetch(`${base}/api/admin/blacklist`, { method: "POST", headers, body: JSON.stringify({ url: watch("blocked") }) });
-  expect(block.ok).toBe(true);
-  expect(await (await request("blocked")).json()).toEqual({ error: "That song's banned from this station. Try requesting something else." });
-  expect((await fetch(`${base}/api/admin/blacklist`)).status).toBe(401);
-  await fetch(`${base}/api/admin/blacklist/${id("blocked")}`, { method: "DELETE", headers });
-  expect((await request("blocked")).ok).toBe(true);
-  await until("song", () => started("blocked"));
+test("the admin can reorder, remove, skip and ban", async () => {
+  await request("filler"); // plays, and holds up the rest
+  await until("filler", () => started("filler"));
+  for (const name of ["refused", "slow1", "banned"]) await request(name);
+  const names = async () => (await waiting()).map((song) => song.replaceAll("_", ""));
+  const [refused, slow, banned] = (await state()).queue.map((song) => song.queue_id);
+  await asAdmin("/queue", "PUT", [banned, refused]); // slow1 is missing, so it goes last
+  expect(await names()).toEqual(["banned", "refused", "slow1"]);
+  expect((await asAdmin("/queue", "PUT", { no: "list" })).status).toBe(400);
+  await asAdmin(`/queue/${slow}`, "DELETE");
+  expect(await names()).toEqual(["banned", "refused"]);
+
+  await until("file", () => saved("banned").exists());
   await skip();
+  await until("next song", () => started("banned"));
+  await asAdmin(`/banned/${id("banned")}`, "PUT"); // while it plays
+  await until("song after it", () => started("refused"));
+  expect(await (await request("banned")).json()).toEqual({ error: "That song's banned from this station. Try requesting something else." });
+  const lists = await (await asAdmin("")).json() as Record<"saved" | "banned", { source_id: string; title: string; uploader: string | null }[]>;
+  expect(lists.banned).toEqual([{ source_id: id("banned"), title: `Song ${id("banned")}`, uploader: "Channel" }]);
+  expect(lists.saved.map((song) => song.source_id)).not.toContain(id("banned"));
+  await asAdmin(`/banned/${id("banned")}`, "DELETE");
+  expect((await request("banned")).ok).toBe(true);
+  await skip();
+  await until("song", () => started("banned"));
+  await skip();
+});
+
+test("nobody else can", async () => {
+  for (const [path, method] of [["", "GET"], ["/skip", "POST"], ["/queue", "PUT"], ["/queue/1", "DELETE"], [`/banned/${id("x")}`, "PUT"], [`/banned/${id("x")}`, "DELETE"]]) {
+    expect([path, method, (await fetch(`${base}/api/admin${path}`, { method })).status]).toEqual([path, method, 401]);
+  }
+  expect((await fetch(`${base}/api/skip`, { method: "POST" })).status).toBe(404);
 });
 
 test("the station keeps playing when the downloader dies", async () => {

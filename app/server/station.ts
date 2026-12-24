@@ -1,5 +1,5 @@
 import type { QueuedTrack, Track } from "../state";
-import { addToHistory, addToQueue, getQueue, getTrack, isBlacklisted, removeFromQueue, removeSongFromQueue } from "./db";
+import { addToHistory, addToQueue, getQueue, getTrack, isBlacklisted, removeFromQueue, removeSongFromQueue, setQueueOrder } from "./db";
 import { broadcast } from "./listeners";
 import { cached, deleteSong, incoming, playablePath } from "./songs";
 import { OpusFile } from "./webm";
@@ -33,6 +33,17 @@ function refreshQueue(): void {
 
 export function enqueue(track: Track): void {
   addToQueue(track.id);
+  refreshQueue();
+}
+
+/** Songs that were requested meanwhile, and are not in the new order, go last. */
+export function reorder(ids: number[]): void {
+  setQueueOrder([...new Set([...ids, ...queue.map((song) => song.queue_id)])]);
+  refreshQueue();
+}
+
+export function removeRequest(queueId: number): void {
+  removeFromQueue(queueId);
   refreshQueue();
 }
 

@@ -49,6 +49,7 @@ export function deleteSong(id: string): void {
   rmSync(pathOf(id), { force: true });
 }
 
+/** Newest first. */
 export function listCached(): { source_id: string; size_bytes: number; mtime_ms: number }[] {
   return [...cached].map((id) => {
     const { size, mtimeMs } = statSync(pathOf(id));

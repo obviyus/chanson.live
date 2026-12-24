@@ -73,6 +73,11 @@ export function addToQueue(trackId: number): void {
   db.query("INSERT INTO queue (track_id, position) SELECT ?, COALESCE(MAX(position), -1) + 1 FROM queue").run(trackId);
 }
 
+export function setQueueOrder(queueIds: number[]): void {
+  const move = db.query("UPDATE queue SET position = ? WHERE id = ?");
+  db.transaction(() => queueIds.forEach((id, position) => move.run(position, id)))();
+}
+
 export function removeFromQueue(queueId: number): void {
   db.query("DELETE FROM queue WHERE id = ?").run(queueId);
 }
