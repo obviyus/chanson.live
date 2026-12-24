@@ -1,3 +1,10 @@
+# [1.15.0](https://github.com/obviyus/chanson.live/compare/v1.14.2...v1.15.0) (2026-12-24)
+
+
+### Features
+
+* **radio:** stream original Opus through one permanent producer ([#10](https://github.com/obviyus/chanson.live/issues/10)) ([19f0498](https://github.com/obviyus/chanson.live/commit/19f049812c38bb798c92b4bfd90489c1d37029e1))
+
 ## [1.14.2](https://github.com/obviyus/chanson.live/compare/v1.14.1...v1.14.2) (2026-06-18)
 
 
