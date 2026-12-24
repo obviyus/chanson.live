@@ -44,8 +44,8 @@ source { display: none; }
 /* ---------- the machine ---------- */
 /* On a slow connection the player itself comes first, the details after it. */
 .player { --down: linear-gradient(#0000 0 0); --reel: linear-gradient(#4a372e 0 0); --hub: linear-gradient(#e9e5da 0 0); --glass: linear-gradient(#0000 0 0); }
-.details { --grain: url("/grain.webp"); }
-.player.details { --down: url("/down.webp"); --reel: url("/reel.webp"); --hub: url("/hub.webp"); --glass: url("/glass.webp"); }
+.details { --grain: url("/grain.avif"); }
+.player.details { --down: url("/down.avif"); --reel: url("/reel.avif"); --hub: url("/hub.avif"); --glass: url("/glass.avif"); }
 .player {
   position: relative; flex: none;
   width: calc(1498 * var(--u)); height: calc(1786 * var(--u));
@@ -55,9 +55,9 @@ source { display: none; }
 }
 .player > *, .tape > *, #hotline > * { position: absolute; }
 h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-.body { inset: 0; pointer-events: none; background: url("/body.webp") 0 0 / 100% 100%, url("data:image/webp;base64,UklGRhACAABXRUJQVlA4WAoAAAAQAAAAJwAALwAAQUxQSH0AAAARL6CQjSQ4thDr8J7bRUTglCccR7bbNh+sgGAFqQHFe3QFkvsvhgFw9jGi/xOAp/dkgicTSsOYn9N8ndN8may7C+dskdwIwCpyOqTCzxKfyb6fTYH+AOnF8ELxaRwDq0p/CCdmgEdhZALs0BZdhhCbHTMAsJQyKyAUbQtBHwBWUDggbAEAANAIAJ0BKigAMAA/AWisUCsmJCK1WA1RYCAJYgDCoYCcKGCSkgG/xif3M8CbCgdskh1GxjQWeoyCNvR613DEp88G/OhmIiqdCnkeFdYGqkAA/t/GwhrVkxlbPhXw6tDhGovIZZ+YqvYWN/4tkCzNJ3q4kw14pbRp3DnqSnoguuS61wJgr4AEt7KUrGT4ICcG0FQW9/rkyk4Gel6V1H0Derkr04i30C6CA4O3yP3tfA66zTvSTC+KknQNQLAht4lNMT6mifuhq6JaE/5QNkBFGROqXjQVAOM1fNjx6/OFOYxBThxMoT8yHXxBcV2rRwH1jOH34aEtg31Ug3olNJRPByOFP/O7D/SNuOd9aW3TTsWZFDigj2aVW0CC0Aao6Zq0tItOVFeOtoBQY9CN8Nv6R20K/YbIt6Q0rill/vG1VCYkoETqcLXOHhXYULmPR7i5uvZouA2yVZoxxzWkbsaeLf+VEf5Qq74MvHHGYAA=") 0 0 / 100% 100%; }
+.body { inset: 0; pointer-events: none; background: url("/body.avif") 0 0 / 100% 100%, url("data:image/webp;base64,UklGRhACAABXRUJQVlA4WAoAAAAQAAAAJwAALwAAQUxQSH0AAAARL6CQjSQ4thDr8J7bRUTglCccR7bbNh+sgGAFqQHFe3QFkvsvhgFw9jGi/xOAp/dkgicTSsOYn9N8ndN8may7C+dskdwIwCpyOqTCzxKfyb6fTYH+AOnF8ELxaRwDq0p/CCdmgEdhZALs0BZdhhCbHTMAsJQyKyAUbQtBHwBWUDggbAEAANAIAJ0BKigAMAA/AWisUCsmJCK1WA1RYCAJYgDCoYCcKGCSkgG/xif3M8CbCgdskh1GxjQWeoyCNvR613DEp88G/OhmIiqdCnkeFdYGqkAA/t/GwhrVkxlbPhXw6tDhGovIZZ+YqvYWN/4tkCzNJ3q4kw14pbRp3DnqSnoguuS61wJgr4AEt7KUrGT4ICcG0FQW9/rkyk4Gel6V1H0Derkr04i30C6CA4O3yP3tfA66zTvSTC+KknQNQLAht4lNMT6mifuhq6JaE/5QNkBFGROqXjQVAOM1fNjx6/OFOYxBThxMoT8yHXxBcV2rRwH1jOH34aEtg31Ug3olNJRPByOFP/O7D/SNuOd9aW3TTsWZFDigj2aVW0CC0Aao6Zq0tItOVFeOtoBQY9CN8Nv6R20K/YbIt6Q0rill/vG1VCYkoETqcLXOHhXYULmPR7i5uvZouA2yVZoxxzWkbsaeLf+VEf5Qq74MvHHGYAA=") 0 0 / 100% 100%; }
 
-.ready .body { background: url("/body.webp") 0 0 / 100% 100%; }
+.ready .body { background: url("/body.avif") 0 0 / 100% 100%; }
 
 /* What is pressed or lit comes from a second render of the same frame. */
 .meter, .key::before, #hotline button::before {
@@ -83,13 +83,13 @@ h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
 /* ---------- the cassette ---------- */
 .tape {
-  --shell: url("/tape-coal.webp"); --one: #d8412f; --two: #f08a24;
+  --shell: url("/tape-coal.avif"); --one: #d8412f; --two: #f08a24;
   left: calc(204 * var(--u)); top: calc(394 * var(--u)); width: calc(976 * var(--u)); height: calc(618 * var(--u));
   background: var(--shell) 0 0 / 100% 100%;
 }
-.tape.cream { --shell: url("/tape-cream.webp"); }
-.tape.brown { --shell: url("/tape-brown.webp"); }
-.tape.slate { --shell: url("/tape-slate.webp"); }
+.tape.cream { --shell: url("/tape-cream.avif"); }
+.tape.brown { --shell: url("/tape-brown.avif"); }
+.tape.slate { --shell: url("/tape-slate.avif"); }
 .tape.empty { visibility: hidden; background: none; }
 .tape.eject { animation: eject .42s cubic-bezier(.5, 0, .9, .5) forwards; }
 .tape.insert { animation: insert .5s cubic-bezier(.2, .7, .3, 1); }
@@ -130,7 +130,7 @@ h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
 .lid {
   left: calc(140 * var(--u)); top: calc(322 * var(--u)); width: calc(1102 * var(--u)); height: calc(700 * var(--u)); pointer-events: none; z-index: 2;
-  background: url("/lid.webp") 0 0 / 100% 100%;
+  background: url("/lid.avif") 0 0 / 100% 100%;
   transform: perspective(calc(5200 * var(--u))) rotateX(0deg); transform-origin: 50% 100%; transition: transform .2s cubic-bezier(.5, 0, 1, .6);
 }
 /* Reflections slide over the glass as you move. */
@@ -151,7 +151,7 @@ h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .ready .key span, .ready .volume span, .ready #hotline label { opacity: 0; }
 
 .volume { --at: 1; left: calc(752 * var(--u)); top: calc(1070 * var(--u)); width: calc(464 * var(--u)); height: calc(130 * var(--u)); }
-.volume i { position: absolute; left: calc((12 + 336 * var(--at)) * var(--u)); top: calc(4 * var(--u)); width: calc(100 * var(--u)); height: calc(122 * var(--u)); background: url("/thumb.webp") 0 0 / 100% 100%; }
+.volume i { position: absolute; left: calc((12 + 336 * var(--at)) * var(--u)); top: calc(4 * var(--u)); width: calc(100 * var(--u)); height: calc(122 * var(--u)); background: url("/thumb.avif") 0 0 / 100% 100%; }
 .volume input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: grab; touch-action: pan-y; }
 .volume:has(:focus-visible) { outline: 3px solid var(--paper); border-radius: 8px; }
 
@@ -169,7 +169,7 @@ h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 #hotline :disabled { cursor: not-allowed; color: #565c6b; }
 #hotline button:disabled { color: #ffffffb0; }
 
-.screw { top: calc(1407 * var(--u)); left: calc(var(--x) * var(--u)); width: calc(44 * var(--u)); aspect-ratio: 1; border-radius: 50%; cursor: pointer; background: url("/body.webp") calc(var(--x) * var(--u) * -1) calc(-1407 * var(--u)) / calc(1498 * var(--u)) calc(1786 * var(--u)); rotate: calc(var(--turns, 0) * 90deg); transition: rotate .28s cubic-bezier(.3, 1.6, .5, 1); }
+.screw { top: calc(1407 * var(--u)); left: calc(var(--x) * var(--u)); width: calc(44 * var(--u)); aspect-ratio: 1; border-radius: 50%; cursor: pointer; background: url("/body.avif") calc(var(--x) * var(--u) * -1) calc(-1407 * var(--u)) / calc(1498 * var(--u)) calc(1786 * var(--u)); rotate: calc(var(--turns, 0) * 90deg); transition: rotate .28s cubic-bezier(.3, 1.6, .5, 1); }
 .screw::after { content: ""; position: absolute; inset: calc(-14 * var(--u)); }
 
 /* The answer from the hotline comes out from under the player, on a slip of paper. */
@@ -199,7 +199,7 @@ h1 { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .spine:nth-child(3n + 2) { left: 6px; }
 .spine:nth-child(4n + 3) { left: -5px; }
 .spine::before { content: ""; position: absolute; inset: 9% 1.2% 13%; border-radius: 2px; background: linear-gradient(90deg, var(--one) 4%, var(--two) 4% 7%, transparent 7%), var(--paper); }
-.spine::after { content: ""; position: absolute; left: -2.3%; top: -10%; width: 104.6%; aspect-ratio: 820 / 158; background: url("/case.webp") 0 0 / 100% 100%; }
+.spine::after { content: ""; position: absolute; left: -2.3%; top: -10%; width: 104.6%; aspect-ratio: 820 / 158; background: url("/case.avif") 0 0 / 100% 100%; }
 .spine b, .spine span { position: absolute; top: 0; bottom: 4%; display: flex; align-items: center; }
 .spine b { left: 11%; right: 14%; font: 400 24px/1.2 Tape, "Comic Sans MS", cursive; color: #1d2f66; }
 .spine b i { padding-block: .3em; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

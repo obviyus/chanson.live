@@ -54,7 +54,7 @@ interface Desk {
   onClick(strength: number): void;
 }
 
-/** Sleeve, shine: you, then the other listeners. Same order as in plugs.webp. */
+/** Sleeve, shine: you, then the other listeners. Same order as in plugs.avif. */
 const COLORS = [["#e4500f", "#ff9a63"], ["#1a2643", "#5f74a8"], ["#7f2239", "#cf6d88"], ["#ddd3ba", "#ffffff"], ["#17706c", "#5cc0b8"], ["#4d3829", "#a08168"]] as const;
 const blend = (a: string, b: string, t: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 const COATS = COLORS.map(([sleeve, shine]) => [blend(sleeve, "#000000", 0.38), sleeve, blend(sleeve, shine, 0.55), blend(blend(sleeve, shine, 0.55), "#ffffff", 0.7)]);

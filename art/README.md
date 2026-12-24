@@ -5,7 +5,7 @@ Every part of the page's Walkman is rendered from one model, in the same light a
 - `kit.py`: materials, shapes, camera
 - `model.py`: the player, cassette, plugs, headphones and case, with every measurement in centimetres
 - `passes.py`: renders each part to `out/`
-- `pack.py`: turns `out/` into the WebP files in `app/web`
+- `pack.py`: turns `out/` into the AVIF files in `app/web`
 
 ```sh
 cd art
